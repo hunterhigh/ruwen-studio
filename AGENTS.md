@@ -27,6 +27,8 @@
 - 两个线程都通过 PR 合并，不直接推送 main，不 force push。已有公开分支用 merge origin/main 同步，避免改写历史；叠加 PR 的前序合并后，将 base 改为 main 再同步。
 - PR 对最新 main 的 fast/full CI 全绿后，由负责线程自行合并。只有涉及契约变更、计费规则、偏离上游规则或需要人类决策的 PR，才等人类确认；明确授权合并的既有 PR 按授权执行。
 
+- 依赖更新若改变数据库 schema（包括 pg-boss 自身 schema 版本），必须停下由人类确认，并更新 [runbook 的记录](docs/runbook.md#依赖带来的数据库结构变更)。
+
 ## 常用命令
 
 ```bash

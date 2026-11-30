@@ -43,6 +43,16 @@ fly deploy --config deploy/fly.worker.toml --app "$FLY_WORKER_APP"
 
 选择实际可用且人类批准的地区，不声称Railway已有东京可用区。web设置`/api/health`；Railway部署探针不等于持续监控，worker通过私网探针/运行监控另接。只读挂载、出口限制、生产备份和外部凭据也须在实际平台核实，本轮未创建服务。
 
+### 依赖带来的数据库结构变更
+
+会迁移自身 schema 的依赖按单向升级发布。以 pg-boss 为例，独立 release 步骤把数据库升到新版 schema 后，旧版 Web 和 Worker 镜像会因 schema 版本不匹配拒绝启动，单独切回旧镜像无法回滚。
+
+发布前先停止新受理并确认在途任务与待核对费用。按[备份与恢复](#备份与恢复)使用现有 `pnpm db:backup /secure-backup/ruwen.dump` 备份目标数据库，记录备份时间与升级前的两份镜像 digest。确认备份成功后再运行新版的独立 release 迁移，随后用同一版本的 Web 和 Worker 验证。
+
+需要回滚时，用 `pnpm db:restore /secure-backup/ruwen.dump` 将升级前的备份还原到新的隔离数据库。核验 schema、队列与账本后，将旧版 Web 和 Worker 镜像一起部署到恢复库。**切换到恢复库会丢失备份之后写入的数据**，须先停写并确认影响范围。
+
+**pg-boss `12.38.2 → 12.40.0`，schema `46 → 48`。** 迁移 47 新增可空的 `pgboss.schedule.sent_on`，迁移 48 新增可空的 `pgboss.queue.paused_on`，两列类型均为 `timestamp with time zone`。在隔离 PostgreSQL 用 schema 46 的副本验证，release 前新版核验拒绝启动，release 后 `SELECT version FROM pgboss.version` 返回 48，`information_schema.columns` 显示两列及其类型。核对既有任务保留，再确认新版可启动并入队。旧版镜像的 schema 核验应拒绝 48。 [上游迁移源码](https://github.com/timgit/pg-boss/blob/12.40.0/src/migrationStore.ts)
+
 ## 回滚与事故
 
 优先停止新受理，保留失败运行/role intent/费用记录。将web、worker一起回到上一次验证过的镜像digest，先核实它能读当前schema；只追加迁移不自动执行逆向SQL，旧代码不兼容时用向前修复或离线恢复。不得通过删除批准消费标记、role_runs或账本“重跑”。故障报告只包含运行ID、阶段、错误类别与时间，正文另按受控支持流程取得授权。

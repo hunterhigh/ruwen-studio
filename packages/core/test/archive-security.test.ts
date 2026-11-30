@@ -65,11 +65,14 @@ it.each([
   "a\\escape",
   "a/./b",
   "a\0b",
-])("rejects unsafe ZIP entry %s without creating any project file", async (name) => {
-  const fs = await target();
-  await expect(importProjectZip(fs, archive([{ name }]))).rejects.toThrow();
-  expect(await fs.list()).toEqual([]);
-});
+])(
+  "rejects unsafe ZIP entry %s without creating any project file",
+  async (name) => {
+    const fs = await target();
+    await expect(importProjectZip(fs, archive([{ name }]))).rejects.toThrow();
+    expect(await fs.list()).toEqual([]);
+  },
+);
 it("rejects duplicate names, portable name collisions and symlinks", async () => {
   for (const entries of [
     [{ name: "same" }, { name: "same" }],

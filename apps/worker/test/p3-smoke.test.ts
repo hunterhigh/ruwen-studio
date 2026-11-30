@@ -348,78 +348,80 @@ it("reports a corrected author attempt once without counting normal tool turns a
   expect(report.candidateDrafts).toHaveLength(2);
 }, 30000);
 
-it.each([
-  false,
-  true,
-])("reports the real handoff field failure and preserves one correction (always invalid=%s)", async (alwaysInvalid) => {
-  const directory = await folder(),
-    base = smokeFaux();
-  const bad = createFauxRuntime(
-    Array.from({ length: 2 }, () => (context) => {
-      const response = defaultFauxResponse(context);
-      const call = response.content.find(
-        (b) => b.type === "toolCall" && b.name === "propose_handoff",
-      );
-      if (!call || call.type !== "toolCall") throw new Error("Missing handoff");
-      (call.arguments.payload as Record<string, unknown>).open_realization =
-        "保留动作与对白的选择";
-      return response;
-    }),
-  );
-  const original = base.models.streamSimple.bind(base.models);
-  let turns = 0;
-  base.models.streamSimple = ((model, context, options) => {
-    const role = requestRole(context as Parameters<typeof requestRole>[0]);
-    if (role === "chuangyi-xietiaoyuan") {
-      turns++;
-      if (turns === 2 || (alwaysInvalid && turns === 3))
-        return bad.models.streamSimple(model, context, options);
-      if (turns === 3)
-        expect(
-          JSON.stringify(
-            context.messages.filter((m) => m.role === "toolResult"),
-          ),
-        ).toContain("/payload/open_realization: expected array, got string");
+it.each([false, true])(
+  "reports the real handoff field failure and preserves one correction (always invalid=%s)",
+  async (alwaysInvalid) => {
+    const directory = await folder(),
+      base = smokeFaux();
+    const bad = createFauxRuntime(
+      Array.from({ length: 2 }, () => (context) => {
+        const response = defaultFauxResponse(context);
+        const call = response.content.find(
+          (b) => b.type === "toolCall" && b.name === "propose_handoff",
+        );
+        if (!call || call.type !== "toolCall")
+          throw new Error("Missing handoff");
+        (call.arguments.payload as Record<string, unknown>).open_realization =
+          "保留动作与对白的选择";
+        return response;
+      }),
+    );
+    const original = base.models.streamSimple.bind(base.models);
+    let turns = 0;
+    base.models.streamSimple = ((model, context, options) => {
+      const role = requestRole(context as Parameters<typeof requestRole>[0]);
+      if (role === "chuangyi-xietiaoyuan") {
+        turns++;
+        if (turns === 2 || (alwaysInvalid && turns === 3))
+          return bad.models.streamSimple(model, context, options);
+        if (turns === 3)
+          expect(
+            JSON.stringify(
+              context.messages.filter((m) => m.role === "toolResult"),
+            ),
+          ).toContain("/payload/open_realization: expected array, got string");
+      }
+      return original(model, context, options);
+    }) as typeof original;
+    const report = await runP3Smoke({
+      url: inject("databaseUrl"),
+      directory,
+      mode: "record",
+      upstream: base,
+    });
+    expect(report.status, report.failure ?? "").toBe(
+      alwaysInvalid ? "failed" : "completed",
+    );
+    const coordinator = report.roles.find(
+      (r) => r.role === "chuangyi-xietiaoyuan",
+    );
+    expect(coordinator?.retries).toBe(1);
+    expect(coordinator?.failures).toHaveLength(alwaysInvalid ? 2 : 1);
+    expect(coordinator?.failures[0]).toMatchObject({
+      role: "chuangyi-xietiaoyuan",
+      attempt: 1,
+      error: expect.stringContaining(
+        "/payload/open_realization: expected array, got string",
+      ),
+    });
+    expect(
+      report.calls.flatMap((c) => c.validationFailures ?? []),
+    ).toHaveLength(alwaysInvalid ? 2 : 1);
+    expect(turns).toBe(3);
+    if (alwaysInvalid) {
+      expect(report.failure).toContain("CREATION_CHECK_FAILED");
+      expect(report.steps.map((s) => s.phase)).toEqual([
+        "conversation",
+        "communication_gate",
+      ]);
+      expect(report.candidate).toBe("");
+    } else {
+      expect(report.steps.at(-1)?.status).toBe("AWAITING_MEMORY_APPROVAL");
+      expect(report.candidate.length).toBeGreaterThan(0);
     }
-    return original(model, context, options);
-  }) as typeof original;
-  const report = await runP3Smoke({
-    url: inject("databaseUrl"),
-    directory,
-    mode: "record",
-    upstream: base,
-  });
-  expect(report.status, report.failure ?? "").toBe(
-    alwaysInvalid ? "failed" : "completed",
-  );
-  const coordinator = report.roles.find(
-    (r) => r.role === "chuangyi-xietiaoyuan",
-  );
-  expect(coordinator?.retries).toBe(1);
-  expect(coordinator?.failures).toHaveLength(alwaysInvalid ? 2 : 1);
-  expect(coordinator?.failures[0]).toMatchObject({
-    role: "chuangyi-xietiaoyuan",
-    attempt: 1,
-    error: expect.stringContaining(
-      "/payload/open_realization: expected array, got string",
-    ),
-  });
-  expect(report.calls.flatMap((c) => c.validationFailures ?? [])).toHaveLength(
-    alwaysInvalid ? 2 : 1,
-  );
-  expect(turns).toBe(3);
-  if (alwaysInvalid) {
-    expect(report.failure).toContain("CREATION_CHECK_FAILED");
-    expect(report.steps.map((s) => s.phase)).toEqual([
-      "conversation",
-      "communication_gate",
-    ]);
-    expect(report.candidate).toBe("");
-  } else {
-    expect(report.steps.at(-1)?.status).toBe("AWAITING_MEMORY_APPROVAL");
-    expect(report.candidate.length).toBeGreaterThan(0);
-  }
-}, 30000);
+  },
+  30000,
+);
 
 it("disables hidden SDK transport retries even when a caller requests them", async () => {
   let retries: number | undefined;
@@ -450,73 +452,75 @@ it("disables hidden SDK transport retries even when a caller requests them", asy
   expect(source.faux.state.callCount).toBe(1);
 });
 
-it.each([
-  false,
-  true,
-])("reader diagnostics survive persistence and smoke reporting (too few valid=%s)", async (tooFew) => {
-  const directory = await folder(),
-    base = smokeFaux();
-  const bad = createFauxRuntime(
-    Array.from({ length: 2 }, () => (context) => {
-      const response = defaultFauxResponse(context);
-      const call = response.content.find(
-        (b) => b.type === "toolCall" && b.name === "submit_reading",
-      );
-      if (!call || call.type !== "toolCall") throw new Error("Missing reading");
-      const reactions = call.arguments.reactions as Record<string, unknown>[];
-      if (tooFew) reactions.splice(2);
-      reactions.push({
-        anchor: "星际舰队已经飞出银河系",
-        type: "noticed",
-        note: "这条无法定位。",
-      });
-      return response;
-    }),
-  );
-  const original = base.models.streamSimple.bind(base.models);
-  base.models.streamSimple = ((model, context, options) => {
-    const role = requestRole(context as Parameters<typeof requestRole>[0]);
-    if (role === "qinggan-duzhe")
-      return bad.models.streamSimple(model, context, options);
-    if (role === "wenxue-bianji")
-      expect(JSON.stringify(context)).not.toContain("星际舰队已经飞出银河系");
-    return original(model, context, options);
-  }) as typeof original;
-  const report = await runP3Smoke({
-    url: inject("databaseUrl"),
-    directory,
-    mode: "record",
-    upstream: base,
-  });
-  expect(report.status, report.failure ?? "").toBe(
-    tooFew ? "failed" : "completed",
-  );
-  const reader = report.roles.find((r) => r.role === "qinggan-duzhe");
-  expect(reader?.failures).toHaveLength(tooFew ? 2 : 1);
-  expect(reader?.dropped_reactions).toHaveLength(1);
-  expect(reader?.failures[0]).toMatchObject({
-    role: "qinggan-duzhe",
-    attempt: 1,
-    error: expect.stringContaining("星际舰队已经飞出银河系"),
-  });
-  if (tooFew) {
-    expect(reader?.failures[1]).toMatchObject({
-      attempt: 2,
-      error: expect.stringContaining("Insufficient valid reader reactions"),
-    });
-    expect(report.steps.at(-1)?.status).toBe("FAILED");
-  } else {
-    expect(reader?.dropped_reactions).toHaveLength(1);
-    expect(report.steps.at(-1)?.status).toBe("AWAITING_MEMORY_APPROVAL");
-    const saved = JSON.parse(
-      await readFile(path.join(directory, "report-record.json"), "utf8"),
+it.each([false, true])(
+  "reader diagnostics survive persistence and smoke reporting (too few valid=%s)",
+  async (tooFew) => {
+    const directory = await folder(),
+      base = smokeFaux();
+    const bad = createFauxRuntime(
+      Array.from({ length: 2 }, () => (context) => {
+        const response = defaultFauxResponse(context);
+        const call = response.content.find(
+          (b) => b.type === "toolCall" && b.name === "submit_reading",
+        );
+        if (!call || call.type !== "toolCall")
+          throw new Error("Missing reading");
+        const reactions = call.arguments.reactions as Record<string, unknown>[];
+        if (tooFew) reactions.splice(2);
+        reactions.push({
+          anchor: "星际舰队已经飞出银河系",
+          type: "noticed",
+          note: "这条无法定位。",
+        });
+        return response;
+      }),
     );
-    expect(
-      saved.roles.find((r: { role: string }) => r.role === "qinggan-duzhe")
-        .dropped_reactions,
-    ).toHaveLength(1);
-  }
-}, 30000);
+    const original = base.models.streamSimple.bind(base.models);
+    base.models.streamSimple = ((model, context, options) => {
+      const role = requestRole(context as Parameters<typeof requestRole>[0]);
+      if (role === "qinggan-duzhe")
+        return bad.models.streamSimple(model, context, options);
+      if (role === "wenxue-bianji")
+        expect(JSON.stringify(context)).not.toContain("星际舰队已经飞出银河系");
+      return original(model, context, options);
+    }) as typeof original;
+    const report = await runP3Smoke({
+      url: inject("databaseUrl"),
+      directory,
+      mode: "record",
+      upstream: base,
+    });
+    expect(report.status, report.failure ?? "").toBe(
+      tooFew ? "failed" : "completed",
+    );
+    const reader = report.roles.find((r) => r.role === "qinggan-duzhe");
+    expect(reader?.failures).toHaveLength(tooFew ? 2 : 1);
+    expect(reader?.dropped_reactions).toHaveLength(1);
+    expect(reader?.failures[0]).toMatchObject({
+      role: "qinggan-duzhe",
+      attempt: 1,
+      error: expect.stringContaining("星际舰队已经飞出银河系"),
+    });
+    if (tooFew) {
+      expect(reader?.failures[1]).toMatchObject({
+        attempt: 2,
+        error: expect.stringContaining("Insufficient valid reader reactions"),
+      });
+      expect(report.steps.at(-1)?.status).toBe("FAILED");
+    } else {
+      expect(reader?.dropped_reactions).toHaveLength(1);
+      expect(report.steps.at(-1)?.status).toBe("AWAITING_MEMORY_APPROVAL");
+      const saved = JSON.parse(
+        await readFile(path.join(directory, "report-record.json"), "utf8"),
+      );
+      expect(
+        saved.roles.find((r: { role: string }) => r.role === "qinggan-duzhe")
+          .dropped_reactions,
+      ).toHaveLength(1);
+    }
+  },
+  30000,
+);
 
 it("takes a source ZIP without replacing source files or directory metadata", async () => {
   const root = await folder(),
@@ -607,55 +611,56 @@ it("bounds UTF-8 system/messages and both forms of tool schemas, independent of 
   expect(requestInputBound(transcript).utf8Bytes).toBeGreaterThan(1500);
 });
 
-it.each([
-  "default",
-  "deepseek",
-])("plans all demo tool turns with profile %s and no provider/fetch or recording, identifies the first budget block", async (profile) => {
-  vi.stubEnv("MODEL_PROFILE", profile);
-  const directory = await folder(),
-    fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
-      throw new Error("Planner cannot fetch");
+it.each(["default", "deepseek"])(
+  "plans all demo tool turns with profile %s and no provider/fetch or recording, identifies the first budget block",
+  async (profile) => {
+    vi.stubEnv("MODEL_PROFILE", profile);
+    const directory = await folder(),
+      fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+        throw new Error("Planner cannot fetch");
+      });
+    const report = await runP3Smoke({
+      url: inject("databaseUrl"),
+      directory,
+      mode: "record",
+      planOnly: true,
+      maxUsd: 5,
     });
-  const report = await runP3Smoke({
-    url: inject("databaseUrl"),
-    directory,
-    mode: "record",
-    planOnly: true,
-    maxUsd: 5,
-  });
-  expect(report.status, report.failure ?? "").toBe("completed");
-  expect(report.providerCalls).toBe(0);
-  expect(fetch).not.toHaveBeenCalled();
-  const plan = smokePlan(report);
-  expect(plan.profile).toBe(profile);
-  expect(plan.requests).toHaveLength(11);
-  expect(plan.requests.filter((r) => r.role === "jiyi-weihuyuan")).toHaveLength(
-    2,
-  );
-  for (const r of plan.requests) {
-    const route = resolveRoute(ROLES[r.role as RoleId]);
-    expect(r.model).toBe(`${route.provider}/${route.modelId}`);
-  }
-  expect(formatSmokePlan(plan)).toContain("provider calls=0");
-  const enough = smokePlan({ ...report, maxUsd: plan.totalBoundUsd + 1 });
-  expect(enough.canFinish).toBe(true);
-  expect(enough.blockedAt).toBeNull();
-  const tiny = smokePlan({
-    ...report,
-    maxUsd: (plan.requests[0]?.boundUsd ?? 1) / 2,
-  });
-  expect(tiny.blockedAt).toBe(1);
-  const first = plan.requests[0],
-    second = plan.requests[1];
-  if (!first || !second) throw new Error("Missing plan requests");
-  expect(
-    smokePlan({ ...report, maxUsd: first.boundUsd + second.boundUsd / 2 })
-      .blockedAt,
-  ).toBe(2);
-  expect(
-    await import("node:fs/promises").then((io) => io.readdir(directory)),
-  ).toEqual([]);
-}, 30000);
+    expect(report.status, report.failure ?? "").toBe("completed");
+    expect(report.providerCalls).toBe(0);
+    expect(fetch).not.toHaveBeenCalled();
+    const plan = smokePlan(report);
+    expect(plan.profile).toBe(profile);
+    expect(plan.requests).toHaveLength(11);
+    expect(
+      plan.requests.filter((r) => r.role === "jiyi-weihuyuan"),
+    ).toHaveLength(2);
+    for (const r of plan.requests) {
+      const route = resolveRoute(ROLES[r.role as RoleId]);
+      expect(r.model).toBe(`${route.provider}/${route.modelId}`);
+    }
+    expect(formatSmokePlan(plan)).toContain("provider calls=0");
+    const enough = smokePlan({ ...report, maxUsd: plan.totalBoundUsd + 1 });
+    expect(enough.canFinish).toBe(true);
+    expect(enough.blockedAt).toBeNull();
+    const tiny = smokePlan({
+      ...report,
+      maxUsd: (plan.requests[0]?.boundUsd ?? 1) / 2,
+    });
+    expect(tiny.blockedAt).toBe(1);
+    const first = plan.requests[0],
+      second = plan.requests[1];
+    if (!first || !second) throw new Error("Missing plan requests");
+    expect(
+      smokePlan({ ...report, maxUsd: first.boundUsd + second.boundUsd / 2 })
+        .blockedAt,
+    ).toBe(2);
+    expect(
+      await import("node:fs/promises").then((io) => io.readdir(directory)),
+    ).toEqual([]);
+  },
+  30000,
+);
 
 it("rejects unbounded image or post-measurement payload changes before a provider call", () => {
   const source = createFauxRuntime(),
@@ -711,13 +716,17 @@ function withFailedVerifier(failed: "qingjie-heyanyuan" | "xianshi-heyanyuan") {
       );
       if (!tool || tool.type !== "toolCall")
         throw new Error("Missing verdict tool");
+      const lockedEvents = data?.locked_events;
+      const firstLockedEvent = Array.isArray(lockedEvents)
+        ? lockedEvents[0]
+        : undefined;
       tool.arguments = {
         pass: false,
         issues:
           failed === "qingjie-heyanyuan"
             ? [
                 {
-                  promise: String((data?.locked_events as string[])[0]),
+                  promise: String(firstLockedEvent),
                   problem: "order",
                   evidence: "测试核验意见原文：顺序需复核。",
                 },
@@ -740,76 +749,76 @@ function withFailedVerifier(failed: "qingjie-heyanyuan" | "xianshi-heyanyuan") {
       : original(model, context, options)) as typeof original;
   return base;
 }
-it.each([
-  "qingjie-heyanyuan",
-  "xianshi-heyanyuan",
-] as const)("distinguishes designed %s returns and requires the explicit smoke-only review to reach memory", async (role) => {
-  const stopped = await runP3Smoke({
-    url: inject("databaseUrl"),
-    directory: await folder(),
-    mode: "record",
-    upstream: withFailedVerifier(role),
-  });
-  expect(stopped.status, stopped.failure ?? "").toBe("stopped");
-  expect(stopped.failure).toBeNull();
-  expect(stopped.stop?.label).toBe("流程按设计停止");
-  expect(stopped.stop?.reason).toContain("测试核验意见原文");
-  expect(stopped.workflowCompleted).toBe(false);
-  expect(stopped.memoryPreview).toBeNull();
-  expect(stopped.verdictReviews).toEqual([]);
-  expect(stopped.verdicts.find((v) => v.role === role)?.output).toHaveProperty(
-    "pass",
-    false,
-  );
-  const directory = await folder();
-  const continued = await runP3Smoke({
-    url: inject("databaseUrl"),
-    directory,
-    mode: "record",
-    upstream: withFailedVerifier(role),
-    continueOnVerdict: true,
-  });
-  expect(continued.status, continued.failure ?? "").toBe(
-    "completed_with_verdict_override",
-  );
-  expect(continued.p3GatePassed).toBe(false);
-  expect(continued.workflowCompleted).toBe(true);
-  expect(continued.steps.at(-1)?.status).toBe("AWAITING_MEMORY_APPROVAL");
-  expect(continued.memoryPreview).toBeTruthy();
-  expect(continued.warning).toContain("测试模拟决定");
-  expect(
-    continued.verdicts.find((v) => v.role === role)?.output,
-  ).toHaveProperty("pass", false);
-  expect(continued.verdictReviews).toHaveLength(1);
-  expect(continued.verdictReviews[0]).toMatchObject({
-    actor: "smoke-test-user",
-    testOnly: true,
-    label: "人类驳回核验意见",
-    role,
-    candidateSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
-    audit: { change: "human_rejects_verdict", result: "smoke_only_continue" },
-    originalVerdict: { pass: false },
-  });
-  expect(continued.roles.find((r) => r.role === role)?.retries).toBe(0);
-  expect(
-    await readFile(path.join(directory, "summary-record.md"), "utf8"),
-  ).toContain("# ⚠ 冒烟专用");
-  await expect(
-    runP3Smoke({ url: inject("databaseUrl"), directory, mode: "replay" }),
-  ).rejects.toThrow("SAME --continue-on-verdict");
-  const replay = await runP3Smoke({
-    url: inject("databaseUrl"),
-    directory,
-    mode: "replay",
-    continueOnVerdict: true,
-  });
-  expect(replay.status, replay.failure ?? "").toBe(
-    "completed_with_verdict_override",
-  );
-  expect(replay.candidate).toBe(continued.candidate);
-  expect(replay.verdictReviews).toHaveLength(1);
-  expect(replay.verdicts).toEqual(continued.verdicts);
-}, 60000);
+it.each(["qingjie-heyanyuan", "xianshi-heyanyuan"] as const)(
+  "distinguishes designed %s returns and requires the explicit smoke-only review to reach memory",
+  async (role) => {
+    const stopped = await runP3Smoke({
+      url: inject("databaseUrl"),
+      directory: await folder(),
+      mode: "record",
+      upstream: withFailedVerifier(role),
+    });
+    expect(stopped.status, stopped.failure ?? "").toBe("stopped");
+    expect(stopped.failure).toBeNull();
+    expect(stopped.stop?.label).toBe("流程按设计停止");
+    expect(stopped.stop?.reason).toContain("测试核验意见原文");
+    expect(stopped.workflowCompleted).toBe(false);
+    expect(stopped.memoryPreview).toBeNull();
+    expect(stopped.verdictReviews).toEqual([]);
+    expect(
+      stopped.verdicts.find((v) => v.role === role)?.output,
+    ).toHaveProperty("pass", false);
+    const directory = await folder();
+    const continued = await runP3Smoke({
+      url: inject("databaseUrl"),
+      directory,
+      mode: "record",
+      upstream: withFailedVerifier(role),
+      continueOnVerdict: true,
+    });
+    expect(continued.status, continued.failure ?? "").toBe(
+      "completed_with_verdict_override",
+    );
+    expect(continued.p3GatePassed).toBe(false);
+    expect(continued.workflowCompleted).toBe(true);
+    expect(continued.steps.at(-1)?.status).toBe("AWAITING_MEMORY_APPROVAL");
+    expect(continued.memoryPreview).toBeTruthy();
+    expect(continued.warning).toContain("测试模拟决定");
+    expect(
+      continued.verdicts.find((v) => v.role === role)?.output,
+    ).toHaveProperty("pass", false);
+    expect(continued.verdictReviews).toHaveLength(1);
+    expect(continued.verdictReviews[0]).toMatchObject({
+      actor: "smoke-test-user",
+      testOnly: true,
+      label: "人类驳回核验意见",
+      role,
+      candidateSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      audit: { change: "human_rejects_verdict", result: "smoke_only_continue" },
+      originalVerdict: { pass: false },
+    });
+    expect(continued.roles.find((r) => r.role === role)?.retries).toBe(0);
+    expect(
+      await readFile(path.join(directory, "summary-record.md"), "utf8"),
+    ).toContain("# ⚠ 冒烟专用");
+    await expect(
+      runP3Smoke({ url: inject("databaseUrl"), directory, mode: "replay" }),
+    ).rejects.toThrow("SAME --continue-on-verdict");
+    const replay = await runP3Smoke({
+      url: inject("databaseUrl"),
+      directory,
+      mode: "replay",
+      continueOnVerdict: true,
+    });
+    expect(replay.status, replay.failure ?? "").toBe(
+      "completed_with_verdict_override",
+    );
+    expect(replay.candidate).toBe(continued.candidate);
+    expect(replay.verdictReviews).toHaveLength(1);
+    expect(replay.verdicts).toEqual(continued.verdicts);
+  },
+  60000,
+);
 it("production worker queues cannot enable smoke-only verdict review", () => {
   expect(
     () =>

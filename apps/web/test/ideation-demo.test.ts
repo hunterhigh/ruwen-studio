@@ -129,29 +129,29 @@ it("v1.1 close stops only new coordinator input; accepted turns finish and exist
   ).toBe("rejected");
 });
 
-it.each([
-  "handoff",
-  "learning_plan",
-] as const)("%s approval starts a separate task whose output still awaits approval", async (kind) => {
-  const demo = fixture(),
-    source = await preview(demo, kind);
-  const receipt = value(await demo.api.approvePreview(approval(source)));
-  if (!receipt.startedTaskId) throw new Error("Missing task");
-  expect(
-    value(await demo.api.getIdeationTask({ taskId: receipt.startedTaskId }))
-      .status,
-  ).toBe("QUEUED");
-  await vi.runAllTimersAsync();
-  const task = value(
-    await demo.api.getIdeationTask({ taskId: receipt.startedTaskId }),
-  );
-  expect(task.status).toBe("AWAITING_PREVIEW_APPROVAL");
-  for (const id of task.outputPreviewIds)
-    expect(value(await demo.api.getPreview({ previewId: id })).status).toBe(
-      "pending",
+it.each(["handoff", "learning_plan"] as const)(
+  "%s approval starts a separate task whose output still awaits approval",
+  async (kind) => {
+    const demo = fixture(),
+      source = await preview(demo, kind);
+    const receipt = value(await demo.api.approvePreview(approval(source)));
+    if (!receipt.startedTaskId) throw new Error("Missing task");
+    expect(
+      value(await demo.api.getIdeationTask({ taskId: receipt.startedTaskId }))
+        .status,
+    ).toBe("QUEUED");
+    await vi.runAllTimersAsync();
+    const task = value(
+      await demo.api.getIdeationTask({ taskId: receipt.startedTaskId }),
     );
-  expect(receipt.committedFiles).toEqual([]);
-});
+    expect(task.status).toBe("AWAITING_PREVIEW_APPROVAL");
+    for (const id of task.outputPreviewIds)
+      expect(value(await demo.api.getPreview({ previewId: id })).status).toBe(
+        "pending",
+      );
+    expect(receipt.committedFiles).toEqual([]);
+  },
+);
 
 it("file preview has exact before/after and new-file views; repeated decisions do not produce a second receipt", async () => {
   const demo = fixture(),

@@ -47,19 +47,19 @@ pnpm 11的`allowBuilds`保留三个原依赖安装脚本禁用；对已审阅的
 
 ## 目录职责
 
-| 目录 | 阶段与用途 |
-|---|---|
-| packages/core | P1：领域逻辑、ProjectFS/LocalDirFS、预览提交、CLI 与回归测试 |
-| packages/agents | P0 spike；P2 已实现提示词、12岗位、隔离工具与模型适配 |
-| packages/pipeline | 章节状态机、双批准、取消和持久运行恢复接口 |
-| packages/db | P4：Drizzle/schema迁移、PostgresFS、文件历史与运行/费用事实 |
-| packages/billing | P6计费；仍为骨架 |
+| 目录                              | 阶段与用途                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| packages/core                     | P1：领域逻辑、ProjectFS/LocalDirFS、预览提交、CLI 与回归测试                   |
+| packages/agents                   | P0 spike；P2 已实现提示词、12岗位、隔离工具与模型适配                          |
+| packages/pipeline                 | 章节状态机、双批准、取消和持久运行恢复接口                                     |
+| packages/db                       | P4：Drizzle/schema迁移、PostgresFS、文件历史与运行/费用事实                    |
+| packages/billing                  | P6计费；仍为骨架                                                               |
 | apps/cli / apps/worker / apps/web | CLI/worker已实现；P5章节网页与安全基线可本机预览，完整验收待构思契约及安全设计 |
-| config | 经过静态目录核验的暂定模型路由、目录快照 |
-| fixtures | P3手写5.0演示项目；已验证可复制和faux链，真实验证待API密钥 |
-| docs | 计划、接口盘点、技术决定和阶段报告 |
-| scripts | 开发验证工具，不属于产品运行时 |
-| vendor/ruwen | 只读的固定版本上游子模块 |
+| config                            | 经过静态目录核验的暂定模型路由、目录快照                                       |
+| fixtures                          | P3手写5.0演示项目；已验证可复制和faux链，真实验证待API密钥                     |
+| docs                              | 计划、接口盘点、技术决定和阶段报告                                             |
+| scripts                           | 开发验证工具，不属于产品运行时                                                 |
+| vendor/ruwen                      | 只读的固定版本上游子模块                                                       |
 
 模型默认值仅作为可替换起点；包目录中存在不代表账户有权限或服务商仍提供。P3 用真实 API 实测后再确定路由与价格。
 

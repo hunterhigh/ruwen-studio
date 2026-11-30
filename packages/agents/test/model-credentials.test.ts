@@ -34,23 +34,22 @@ async function folder() {
   });
   return root;
 }
-it.each([
-  ".env",
-  ".env.local",
-  ".env.production.local",
-])("refuses %s without exposing a file credential, even when skip-file is enabled", async (name) => {
-  const root = await folder();
-  await writeFile(path.join(root, name), `DEEPSEEK_API_KEY="${FAKE}"\n`);
-  let error: unknown;
-  try {
-    loadRuntimeEnvironment({ root, skipFile: true });
-  } catch (e) {
-    error = e;
-  }
-  expect(error).toBeInstanceOf(Error);
-  expect(String(error)).toContain("process environment");
-  expect(String((error as Error).stack)).not.toContain(FAKE);
-});
+it.each([".env", ".env.local", ".env.production.local"])(
+  "refuses %s without exposing a file credential, even when skip-file is enabled",
+  async (name) => {
+    const root = await folder();
+    await writeFile(path.join(root, name), `DEEPSEEK_API_KEY="${FAKE}"\n`);
+    let error: unknown;
+    try {
+      loadRuntimeEnvironment({ root, skipFile: true });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).toContain("process environment");
+    expect(String((error as Error).stack)).not.toContain(FAKE);
+  },
+);
 it("loads non-model settings without loading blank model-key placeholders or replacing parent values", async () => {
   const root = await folder();
   await writeFile(

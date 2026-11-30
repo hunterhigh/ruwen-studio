@@ -24,10 +24,10 @@ const expected: Record<RunStatus, number> = {
 };
 
 describe("role completion from run checkpoints", () => {
-  it.each(
-    Object.entries(expected) as [RunStatus, number][],
-  )("%s proves %i completed roles without a role row or event history", (status, count) =>
-    expect(completedRoleCount(status)).toBe(count));
+  it.each(Object.entries(expected) as [RunStatus, number][])(
+    "%s proves %i completed roles without a role row or event history",
+    (status, count) => expect(completedRoleCount(status)).toBe(count),
+  );
 
   it("uses the last proven checkpoint after return, failure, or cancellation", () => {
     expect(completedRoleCount("RETURNED", [{ status: "EDITOR_DONE" }])).toBe(3);

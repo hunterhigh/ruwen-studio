@@ -42,14 +42,14 @@ apps__web>better-auth>vitest>vite>tinyglobby>picomatch
 
 扫描 `apps/` 与 `packages/` 下 260 个已跟踪 TS/JS 源文件，picomatch、micromatch、tinyglobby、fast-glob、chokidar 的直接使用均为 0；另检索了 glob/文件监视调用。以下调用点没有把不可信输入作为 glob 模式：
 
-| 输入与调用点 | 当前行为与结论 |
-|---|---|
-| HTTP 请求：[api.ts](../../apps/web/src/server/api.ts)，项目导入及 `/files` 分支 | 导入调用 `importProjectZip`；文件查询调用 `owned.fs.path/sha256/readText`，无路径时 `list()`，均是具体路径或固定枚举操作。 |
-| ZIP 路径：[archive.ts](../../packages/core/src/archive.ts)，`logicalPath`、`importProjectZip` | yauzl 逐项读取条目，校验路径后 `createExclusive`；条目名是具体文件名，不送入 glob。 |
-| 本地项目文件：[local-dir-fs.ts](../../packages/core/src/fs/local-dir-fs.ts)，`list` | 规范化目录前缀，使用 `lstat/readdir` 递归枚举，不做 glob 匹配。 |
-| 数据库项目文件：[postgres-fs.ts](../../packages/db/src/postgres-fs.ts)，`list` | 参数化 SQL 对路径做等值及 `left(...)` 前缀匹配，不解释 glob 元字符。 |
-| 模型输出：[tools/index.ts](../../packages/agents/src/tools/index.ts)，`readAuthorizedResource`、`roleTools` | 资源 ID 经注册表和 readers 校验后按具体路径读取；诊断名匹配固定白名单。没有任意 glob 工具。 |
-| 认证：[auth.ts](../../apps/web/src/server/auth.ts)，`createWebAuth` | 仅使用 `better-auth/minimal`、magic-link 等运行入口；没有导入 `better-auth/test-utils`。已安装 Better Auth 的 Vitest 导入位于该测试入口，其自有 wildcard 工具不调用 picomatch。 |
+| 输入与调用点                                                                                                | 当前行为与结论                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP 请求：[api.ts](../../apps/web/src/server/api.ts)，项目导入及 `/files` 分支                             | 导入调用 `importProjectZip`；文件查询调用 `owned.fs.path/sha256/readText`，无路径时 `list()`，均是具体路径或固定枚举操作。                                                      |
+| ZIP 路径：[archive.ts](../../packages/core/src/archive.ts)，`logicalPath`、`importProjectZip`               | yauzl 逐项读取条目，校验路径后 `createExclusive`；条目名是具体文件名，不送入 glob。                                                                                             |
+| 本地项目文件：[local-dir-fs.ts](../../packages/core/src/fs/local-dir-fs.ts)，`list`                         | 规范化目录前缀，使用 `lstat/readdir` 递归枚举，不做 glob 匹配。                                                                                                                 |
+| 数据库项目文件：[postgres-fs.ts](../../packages/db/src/postgres-fs.ts)，`list`                              | 参数化 SQL 对路径做等值及 `left(...)` 前缀匹配，不解释 glob 元字符。                                                                                                            |
+| 模型输出：[tools/index.ts](../../packages/agents/src/tools/index.ts)，`readAuthorizedResource`、`roleTools` | 资源 ID 经注册表和 readers 校验后按具体路径读取；诊断名匹配固定白名单。没有任意 glob 工具。                                                                                     |
+| 认证：[auth.ts](../../apps/web/src/server/auth.ts)，`createWebAuth`                                         | 仅使用 `better-auth/minimal`、magic-link 等运行入口；没有导入 `better-auth/test-utils`。已安装 Better Auth 的 Vitest 导入位于该测试入口，其自有 wildcard 工具不调用 picomatch。 |
 
 结论是对当前应用路径的可达性评估，不能推广为该依赖可接受用户模式。若后续新增 glob 库、可配置 glob 模式，或把 HTTP/项目文本/ZIP 路径/模型输出送入模式参数，必须先重新评估；本例外不能作为该新路径的批准依据。
 

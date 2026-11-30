@@ -41,13 +41,13 @@ context scope完整包含project/volume/arc/chapter/scene_type/pov，project是�
 
 所有预览有id、projectId、sessionId、taskId、sessionRevision、revision、sha256、status、scope、资源和注册表哈希。状态为pending/approved/rejected/stale/superseded。预览可执行内容不可变；修改产生新预览ID并通过supersedesPreviewId关联旧版，不能覆盖已展示或已批准内容。sessionRevision绑定协调员创建该预览时的数据库消息边界，creation-check使用该边界内的原始来源；无关的新对话不自动撤销已有预览或批准。显式修改使目标旧预览失效，资源/证据/注册表哈希变化也必须标记stale。
 
-| kind | 内容 | 批准效果与禁止事项 |
-|---|---|---|
-| handoff | 理解预览、creative_brief或consultant_brief、payloadSha256 | 服务端重算哈希并创建handoff_execute；消费一次后分派干净任务，不写Canon。 |
-| file_patch | 小节补丁/新建文件、服务端计算的前后对比、说明、注册表变更 | 单事务提交用户已批准的文件、注册表和技术审计；现有文件只做有base哈希的小节替换，不提供任意覆写/删除接口。研究输出只为证据，不替用户决定Canon/剧情/声音。 |
-| learning_plan | 已知、未知、计划、搜集边界、冲突、归属和干净consultant_brief | 首次只运行计划阶段；批准后才可调查。sourceMode可为existing_materials或external_search。后者没配置SearchProvider/key时SEARCH_UNAVAILABLE，保留pending；不得偷换来源或真实联网。前者不提供web_search。调查结果另生待批预览。 |
-| expression_candidate | proposed/candidate资源、approvalStage、补丁、六项闭合审计与隔离非正典试写证据 | 按上游：审计通过才candidate，试写+用户阅读+expression_activate才active。candidate阶段的approvePreview至多提交通过审计的candidate；绝不自动active。 |
-| generation_field | ≤2200码点的generationField、锁定事实/顺序、投影引用、已批准来源 | 用户批准后同事务落投影、调用core.state.registerProjection并保存审计/批准记录；不能附带规划理由、来源解释或用户对话。 |
+| kind                 | 内容                                                                          | 批准效果与禁止事项                                                                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| handoff              | 理解预览、creative_brief或consultant_brief、payloadSha256                     | 服务端重算哈希并创建handoff_execute；消费一次后分派干净任务，不写Canon。                                                                                                                                                   |
+| file_patch           | 小节补丁/新建文件、服务端计算的前后对比、说明、注册表变更                     | 单事务提交用户已批准的文件、注册表和技术审计；现有文件只做有base哈希的小节替换，不提供任意覆写/删除接口。研究输出只为证据，不替用户决定Canon/剧情/声音。                                                                   |
+| learning_plan        | 已知、未知、计划、搜集边界、冲突、归属和干净consultant_brief                  | 首次只运行计划阶段；批准后才可调查。sourceMode可为existing_materials或external_search。后者没配置SearchProvider/key时SEARCH_UNAVAILABLE，保留pending；不得偷换来源或真实联网。前者不提供web_search。调查结果另生待批预览。 |
+| expression_candidate | proposed/candidate资源、approvalStage、补丁、六项闭合审计与隔离非正典试写证据 | 按上游：审计通过才candidate，试写+用户阅读+expression_activate才active。candidate阶段的approvePreview至多提交通过审计的candidate；绝不自动active。                                                                         |
+| generation_field     | ≤2200码点的generationField、锁定事实/顺序、投影引用、已批准来源               | 用户批准后同事务落投影、调用core.state.registerProjection并保存审计/批准记录；不能附带规划理由、来源解释或用户对话。                                                                                                       |
 
 小节补丁沿用core.applySectionEdits约束：heading必须现有且唯一，不能引入同级/上级标题；每资源最多8小节、每小节正文最多4000码点。base哈希必须等于本次授权读取和提交时的实际文件哈希；afterText/afterSha256由服务端计算。新文件仅在目标不存在时独占创建，合法路径与资源ID/类型归属同时成立。active表现资源不得直接refresh-hash，应建立新版本重新审计、试写和激活。
 
@@ -85,15 +85,15 @@ event: reset
 data: {"version":1,"type":"reset","id":"104","projectId":"<project UUID>","sessionId":"<session UUID>","runId":"<run UUID>","createdAt":"2026-11-10T00:00:00Z","role":"chuangyi-xietiaoyuan","reason":"security_refusal"}
 ```
 
-| type | 独有字段/消费方式 |
-|---|---|
-| delta | role,text；追加到该任务该岗位的当前尝试。text为已放行文本。 |
-| reset | role,reason；立刻清空该任务该岗位已显示流，再接受后续delta。reason仅format_correction/prompt_overlap_correction/security_refusal；不删除最终结果、会话消息或usage。 |
-| message_changed | messageId,turnId,status；经会话消息接口读取内容，不推原话。 |
-| task_changed | taskId,status；必要时重新getIdeationTask。 |
-| preview_changed | previewId,status,sha256；重新getPreview，不在事件嵌套预览或原话。 |
-| approval_committed | decisionId,previewId；读取批准凭证。 |
-| error | error；只允许公开错误码/安全文案，不能附原始异常。 |
+| type               | 独有字段/消费方式                                                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| delta              | role,text；追加到该任务该岗位的当前尝试。text为已放行文本。                                                                                                         |
+| reset              | role,reason；立刻清空该任务该岗位已显示流，再接受后续delta。reason仅format_correction/prompt_overlap_correction/security_refusal；不删除最终结果、会话消息或usage。 |
+| message_changed    | messageId,turnId,status；经会话消息接口读取内容，不推原话。                                                                                                         |
+| task_changed       | taskId,status；必要时重新getIdeationTask。                                                                                                                          |
+| preview_changed    | previewId,status,sha256；重新getPreview，不在事件嵌套预览或原话。                                                                                                   |
+| approval_committed | decisionId,previewId；读取批准凭证。                                                                                                                                |
+| error              | error；只允许公开错误码/安全文案，不能附原始异常。                                                                                                                  |
 
 同一任务中delta…→reset→delta…或delta…→reset→固定拒绝语必须保持原顺序，不能跨reset合并、丢弃或延迟reset直到新delta之后。重置即使发生在首个delta前也要保留。数据库写失败不能丢reset后继续发字。安全拒绝或纠正产生的reset不改变费用事实与检查点。
 
@@ -103,47 +103,47 @@ data: {"version":1,"type":"reset","id":"104","projectId":"<project UUID>","sessi
 
 以下均以`/api/projects/:projectId/ideation`为前缀，**本PR不注册这些路由**。所有写请求校验CSRF；先校验全部ID归属，再做状态/哈希/幂等检查。查询分页使用after/limit；GET /sessions的可选status也使用查询串，例如`?status=closed&limit=50`。
 
-| 方法与路径 | 服务函数 | 需纳入归属/越权测试的ID |
-|---|---|---|
-| POST /sessions | createIdeationSession | projectId |
-| GET /sessions | listIdeationSessions | projectId、会话列表游标（status过滤不改变归属范围） |
-| GET /sessions/:sessionId | getIdeationSession | projectId,sessionId |
-| POST /sessions/:sessionId/close | closeIdeationSession | projectId,sessionId；clientRequestId仅为当前用户/项目内幂等键 |
-| GET /sessions/:sessionId/messages | listIdeationMessages | projectId,sessionId,消息游标 |
-| POST /sessions/:sessionId/messages | sendIdeationMessage | projectId,sessionId |
-| GET /sessions/:sessionId/previews | listPreviews | projectId,sessionId,预览游标 |
-| GET /previews/:previewId | getPreview | projectId,previewId |
-| POST /previews/:previewId/approve | approvePreview | projectId,previewId |
-| POST /previews/:previewId/reject | rejectPreview | projectId,previewId |
-| POST /previews/:previewId/revise | revisePreview | projectId,previewId及其session |
-| POST /previews/:previewId/activate-expression | activateExpression | projectId,previewId,resourceId、审计/试写引用 |
-| POST /sessions/:sessionId/compile | requestIdeationCompilation | projectId,sessionId、全部sources.resourceId |
-| GET /sessions/:sessionId/tasks | listIdeationTasks | projectId,sessionId、任务游标 |
-| GET /tasks/:taskId | getIdeationTask | projectId,taskId(runId) |
-| POST /tasks/:taskId/cancel | cancelIdeationTask | projectId,taskId(runId) |
-| GET /decisions/:decisionId | getIdeationApproval | projectId,decisionId |
-| GET /sessions/:sessionId/events | listIdeationEvents的SSE适配 | projectId,sessionId、所有返回事件的session/run关联 |
+| 方法与路径                                    | 服务函数                    | 需纳入归属/越权测试的ID                                       |
+| --------------------------------------------- | --------------------------- | ------------------------------------------------------------- |
+| POST /sessions                                | createIdeationSession       | projectId                                                     |
+| GET /sessions                                 | listIdeationSessions        | projectId、会话列表游标（status过滤不改变归属范围）           |
+| GET /sessions/:sessionId                      | getIdeationSession          | projectId,sessionId                                           |
+| POST /sessions/:sessionId/close               | closeIdeationSession        | projectId,sessionId；clientRequestId仅为当前用户/项目内幂等键 |
+| GET /sessions/:sessionId/messages             | listIdeationMessages        | projectId,sessionId,消息游标                                  |
+| POST /sessions/:sessionId/messages            | sendIdeationMessage         | projectId,sessionId                                           |
+| GET /sessions/:sessionId/previews             | listPreviews                | projectId,sessionId,预览游标                                  |
+| GET /previews/:previewId                      | getPreview                  | projectId,previewId                                           |
+| POST /previews/:previewId/approve             | approvePreview              | projectId,previewId                                           |
+| POST /previews/:previewId/reject              | rejectPreview               | projectId,previewId                                           |
+| POST /previews/:previewId/revise              | revisePreview               | projectId,previewId及其session                                |
+| POST /previews/:previewId/activate-expression | activateExpression          | projectId,previewId,resourceId、审计/试写引用                 |
+| POST /sessions/:sessionId/compile             | requestIdeationCompilation  | projectId,sessionId、全部sources.resourceId                   |
+| GET /sessions/:sessionId/tasks                | listIdeationTasks           | projectId,sessionId、任务游标                                 |
+| GET /tasks/:taskId                            | getIdeationTask             | projectId,taskId(runId)                                       |
+| POST /tasks/:taskId/cancel                    | cancelIdeationTask          | projectId,taskId(runId)                                       |
+| GET /decisions/:decisionId                    | getIdeationApproval         | projectId,decisionId                                          |
+| GET /sessions/:sessionId/events               | listIdeationEvents的SSE适配 | projectId,sessionId、所有返回事件的session/run关联            |
 
 读成功200，关闭成功200，新消息/修改/编译受理202；批准产生的任务以receipt.startedTaskId查询，文件提交则在同一200响应前完成事务。状态冲突409；运行前置拒绝使用第8节共用错误码，不得创建失败占位任务或假装202。
 
 ## 7. 所有ID与归属规则
 
-| 名称/格式 | 权威归属与必须检查的关联 |
-|---|---|
-| userId：认证用户UUID | 仅认证会话提供，不能由body/查询串指定。 |
-| projectId：数据库UUID | projects.owner_id等于当前用户；创建/列举会话都先校验该项目，列表的status、计数、分页不能扩宽到其他项目；不能把projectKey当UUID。 |
-| sessionId：UUID | session.project_id等于已授权projectId；读取/关闭/消息等操作都检查父子关联，不能仅查session UUID存在。关闭也不能先返回SESSION_CLOSED等状态来泄露外租户会话。 |
-| messageId：UUID | message.session_id/project_id同时匹配本会话/项目；只有协调员会话消息端点可读。 |
-| turnId/taskId/runId：pipeline run UUID | run关联同一项目及会话；校验run kind与操作（协调员/分派/调查/编译）一致。沿用run归属守卫，补会话关联。 |
-| previewId：UUID | preview.project/session/run全部一致；包括supersedesPreviewId链与source/output preview IDs，不能用一个项目的任务包住另一个预览。 |
-| decisionId：平台UUID | 绑定同一项目、预览、哈希及认证用户的决定；不把它当core批准事件ID。 |
-| resourceId：上游[a-z0-9-]{2,64}标识 | 仅在当前项目注册表命名空间中有意义，不全局唯一。检查readers、scope、状态、类型/目录及实际哈希；所有数组元素均检查，不能只查第一个。 |
-| core approval id：上游3–64位小写数字/字母/连字符 | 必须结合本项目治理/审批路径、目标哈希和单次消费标记；不是平台UUID查询接口。receipt中的引用由服务端生成/验证，不收客户端伪造引用。 |
-| file/projection/audit/trial路径与sha256 | 只在当前项目FS解析，禁止绝对路径、逃逸、符号链接与跨项目引用。报告证据和目标资源/作用域/哈希匹配，不因路径存在就视为通过。引用的path不是新的无归属下载入口。 |
-| projectKey：上游slug | 从已授权项目读取，只参与上游scope和资源匹配，不能授予平台访问权。 |
-| clientRequestId：客户端UUID | 只用于绑定用户+项目+操作的幂等键，不能定位/授权其他请求。 |
-| 游标：不透明十进制字符串 | 会话列表限定当前project，消息/任务/预览/事件限定当前project/session，只代表各自列表的排他位置。不得用游标绕过父资源鉴权，也不得从游标查询无归属对象。 |
-| role/type/status/action/sha256/traceId | 静态分类、校验值或关联号，不是授权资源ID；知道它们不授予任何访问。prompts表没有公开查询入口。 |
+| 名称/格式                                        | 权威归属与必须检查的关联                                                                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| userId：认证用户UUID                             | 仅认证会话提供，不能由body/查询串指定。                                                                                                                      |
+| projectId：数据库UUID                            | projects.owner_id等于当前用户；创建/列举会话都先校验该项目，列表的status、计数、分页不能扩宽到其他项目；不能把projectKey当UUID。                             |
+| sessionId：UUID                                  | session.project_id等于已授权projectId；读取/关闭/消息等操作都检查父子关联，不能仅查session UUID存在。关闭也不能先返回SESSION_CLOSED等状态来泄露外租户会话。  |
+| messageId：UUID                                  | message.session_id/project_id同时匹配本会话/项目；只有协调员会话消息端点可读。                                                                               |
+| turnId/taskId/runId：pipeline run UUID           | run关联同一项目及会话；校验run kind与操作（协调员/分派/调查/编译）一致。沿用run归属守卫，补会话关联。                                                        |
+| previewId：UUID                                  | preview.project/session/run全部一致；包括supersedesPreviewId链与source/output preview IDs，不能用一个项目的任务包住另一个预览。                              |
+| decisionId：平台UUID                             | 绑定同一项目、预览、哈希及认证用户的决定；不把它当core批准事件ID。                                                                                           |
+| resourceId：上游[a-z0-9-]{2,64}标识              | 仅在当前项目注册表命名空间中有意义，不全局唯一。检查readers、scope、状态、类型/目录及实际哈希；所有数组元素均检查，不能只查第一个。                          |
+| core approval id：上游3–64位小写数字/字母/连字符 | 必须结合本项目治理/审批路径、目标哈希和单次消费标记；不是平台UUID查询接口。receipt中的引用由服务端生成/验证，不收客户端伪造引用。                            |
+| file/projection/audit/trial路径与sha256          | 只在当前项目FS解析，禁止绝对路径、逃逸、符号链接与跨项目引用。报告证据和目标资源/作用域/哈希匹配，不因路径存在就视为通过。引用的path不是新的无归属下载入口。 |
+| projectKey：上游slug                             | 从已授权项目读取，只参与上游scope和资源匹配，不能授予平台访问权。                                                                                            |
+| clientRequestId：客户端UUID                      | 只用于绑定用户+项目+操作的幂等键，不能定位/授权其他请求。                                                                                                    |
+| 游标：不透明十进制字符串                         | 会话列表限定当前project，消息/任务/预览/事件限定当前project/session，只代表各自列表的排他位置。不得用游标绕过父资源鉴权，也不得从游标查询无归属对象。        |
+| role/type/status/action/sha256/traceId           | 静态分类、校验值或关联号，不是授权资源ID；知道它们不授予任何访问。prompts表没有公开查询入口。                                                                |
 
 主线程实现路由时扩展统一requireOwnership的资源定位联合；不能为构思另建一个跳过统一守卫的控制器。每条新增路由都加入API_ROUTES及动态A→B=404测试，另测混搭同租户不同项目/会话/任务/预览和嵌套资源ID。未知、非法格式、其他租户或错父子关联统一NOT_FOUND/404，先于状态冲突；不能通过错误码、计数、幂等响应、SSE重连或导出探知其他项目。重放与分页也重查归属。
 
@@ -151,20 +151,20 @@ v1.1必须把GET /sessions及POST /sessions/:sessionId/close加入同一越权�
 
 ## 8. 错误码
 
-| HTTP | code |
-|---|---|
-| 401 | UNAUTHENTICATED |
-| 404 | NOT_FOUND（包括非法ID、外租户、错父子关联） |
-| 403 | CSRF_INVALID、BILLING_DISABLED（收费关闭时的付费功能） |
-| 400 | INVALID_ARGUMENT |
-| 402 | INSUFFICIENT_CREDITS（可用余额不足以预留本次运行） |
-| 413 | INPUT_LIMIT_EXCEEDED |
-| 422 | CREATION_CHECK_FAILED、OUTPUT_BLOCKED |
-| 423 | ACCOUNT_FROZEN（风控冻结，待人工复核） |
-| 409 | TURN_IN_PROGRESS、SESSION_CLOSED、RESOURCE_STALE、PREVIEW_STALE、ALREADY_DECIDED、APPROVAL_REQUIRED、APPROVAL_CONSUMED、IDEMPOTENCY_CONFLICT、SEARCH_UNAVAILABLE、CLOSURE_AUDIT_REQUIRED、NONCANONICAL_TRIAL_REQUIRED、PRECONDITION_FAILED、CANCELLED、INTERRUPTED、READERS_DENIED |
-| 429 | RATE_LIMITED |
-| 503 | PROVIDER_UNAVAILABLE |
-| 500 | INTERNAL_ERROR |
+| HTTP | code                                                                                                                                                                                                                                                                               |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 401  | UNAUTHENTICATED                                                                                                                                                                                                                                                                    |
+| 404  | NOT_FOUND（包括非法ID、外租户、错父子关联）                                                                                                                                                                                                                                        |
+| 403  | CSRF_INVALID、BILLING_DISABLED（收费关闭时的付费功能）                                                                                                                                                                                                                             |
+| 400  | INVALID_ARGUMENT                                                                                                                                                                                                                                                                   |
+| 402  | INSUFFICIENT_CREDITS（可用余额不足以预留本次运行）                                                                                                                                                                                                                                 |
+| 413  | INPUT_LIMIT_EXCEEDED                                                                                                                                                                                                                                                               |
+| 422  | CREATION_CHECK_FAILED、OUTPUT_BLOCKED                                                                                                                                                                                                                                              |
+| 423  | ACCOUNT_FROZEN（风控冻结，待人工复核）                                                                                                                                                                                                                                             |
+| 409  | TURN_IN_PROGRESS、SESSION_CLOSED、RESOURCE_STALE、PREVIEW_STALE、ALREADY_DECIDED、APPROVAL_REQUIRED、APPROVAL_CONSUMED、IDEMPOTENCY_CONFLICT、SEARCH_UNAVAILABLE、CLOSURE_AUDIT_REQUIRED、NONCANONICAL_TRIAL_REQUIRED、PRECONDITION_FAILED、CANCELLED、INTERRUPTED、READERS_DENIED |
+| 429  | RATE_LIMITED                                                                                                                                                                                                                                                                       |
+| 503  | PROVIDER_UNAVAILABLE                                                                                                                                                                                                                                                               |
+| 500  | INTERNAL_ERROR                                                                                                                                                                                                                                                                     |
 
 错误只有code、安全文案、retryable、traceId和field/rule问题列表。field是服务端认可的字段位置，rule为固定代码，不能附原始值、原话、系统提示词、标记、thinking、SQL或provider异常。retryable不是自动重试授权：模型调用仍遵守成本、检查点、用户确认与已定义的一次纠正规则。
 

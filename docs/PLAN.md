@@ -65,37 +65,37 @@
 
 以下来自上游架构（`03-设计与迁移/如文写作系统5.0-架构.md` 与两份 SKILL.md）。每条都必须有对应的自动化测试，测试 ID 写在括号里。
 
-| # | 不变量 | 测试 |
-|---|---|---|
-| I1 | 候选稿不是正典。用户明确批准前，不更新章节、连续性、人物、世界、故事或未来状态。 | `inv-candidate-not-canon` |
-| I2 | 批准事件绑定目标文件的 sha256；每个事件只能被消费一次（独占创建消费标记）；业务提交失败时回滚标记。 | `inv-approval-once` |
-| I3 | 作者资料包总长 ≤ 8000 字符；generation field ≤ 2200；项目声音 ≤ 1200；POV 镜头 ≤ 900；逐字文本 ≤ 600。只能装入 `active`、作用域匹配、哈希未变、`allow_author: true` 的资源。 | `inv-packet-budget` |
-| I4 | 小说作者永远看不到：人物全档、世界资料、故事大纲、研究、治理、校验、文学问题账本、后续岗位意见、来源清单。 | `inv-author-isolation` |
-| I5 | 情感读者只看正文和最少阅读定位，不看大纲和检查表。 | `inv-reader-isolation` |
-| I6 | 每个岗位都在全新上下文中运行，只拿到为它构造的输入；同一岗位不能同时看到用户原话与翻译后的委托。 | `inv-fresh-context` |
-| I7 | 任何岗位读取项目资源，都必须经过注册表：资源 `status` 有效，且 `readers` 包含该岗位 ID。（这一条是平台对上游的加强，上游只对作者强制。） | `inv-readers-whitelist` |
-| I8 | 研究或表现资源仍为 `candidate` 时，不得装入作者资料包。 | `inv-candidate-resource` |
-| I9 | 所有项目资料变更先生成预览；用户批准后，才在同一个事务里写入文件、更新注册表和审计账本。 | `inv-preview-then-commit` |
-| I10 | 文学问题账本与治理账本分开；治理侧只能读类别和复发统计。 | `inv-ledger-separation` |
-| I11 | 核验失败时返回正确的上游，不在正文中插入解释来完成履约。 | `inv-no-patch-sentences` |
-| I12 | 编辑做实质修改前保存作者原稿；事实修正与文学修改分别记录。 | `inv-editor-original` |
-| I13 | 租户隔离：任何岗位的工具都只能访问当前 `project_id`；任何 API 都校验项目归属。 | `inv-tenant-isolation` |
+| #   | 不变量                                                                                                                                                                       | 测试                      |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| I1  | 候选稿不是正典。用户明确批准前，不更新章节、连续性、人物、世界、故事或未来状态。                                                                                             | `inv-candidate-not-canon` |
+| I2  | 批准事件绑定目标文件的 sha256；每个事件只能被消费一次（独占创建消费标记）；业务提交失败时回滚标记。                                                                          | `inv-approval-once`       |
+| I3  | 作者资料包总长 ≤ 8000 字符；generation field ≤ 2200；项目声音 ≤ 1200；POV 镜头 ≤ 900；逐字文本 ≤ 600。只能装入 `active`、作用域匹配、哈希未变、`allow_author: true` 的资源。 | `inv-packet-budget`       |
+| I4  | 小说作者永远看不到：人物全档、世界资料、故事大纲、研究、治理、校验、文学问题账本、后续岗位意见、来源清单。                                                                   | `inv-author-isolation`    |
+| I5  | 情感读者只看正文和最少阅读定位，不看大纲和检查表。                                                                                                                           | `inv-reader-isolation`    |
+| I6  | 每个岗位都在全新上下文中运行，只拿到为它构造的输入；同一岗位不能同时看到用户原话与翻译后的委托。                                                                             | `inv-fresh-context`       |
+| I7  | 任何岗位读取项目资源，都必须经过注册表：资源 `status` 有效，且 `readers` 包含该岗位 ID。（这一条是平台对上游的加强，上游只对作者强制。）                                     | `inv-readers-whitelist`   |
+| I8  | 研究或表现资源仍为 `candidate` 时，不得装入作者资料包。                                                                                                                      | `inv-candidate-resource`  |
+| I9  | 所有项目资料变更先生成预览；用户批准后，才在同一个事务里写入文件、更新注册表和审计账本。                                                                                     | `inv-preview-then-commit` |
+| I10 | 文学问题账本与治理账本分开；治理侧只能读类别和复发统计。                                                                                                                     | `inv-ledger-separation`   |
+| I11 | 核验失败时返回正确的上游，不在正文中插入解释来完成履约。                                                                                                                     | `inv-no-patch-sentences`  |
+| I12 | 编辑做实质修改前保存作者原稿；事实修正与文学修改分别记录。                                                                                                                   | `inv-editor-original`     |
+| I13 | 租户隔离：任何岗位的工具都只能访问当前 `project_id`；任何 API 都校验项目归属。                                                                                               | `inv-tenant-isolation`    |
 
 ---
 
 ## 3. 已定的技术决策
 
-| 决策 | 内容 | 理由 |
-|---|---|---|
-| D1 智能体底座 | `@earendil-works/pi-agent-core` + `@earendil-works/pi-ai` + `@earendil-works/pi-schema`，固定在 1.5.0 | 小而干净：工具 + JSON Schema 参数、`terminate` 提前结束、`beforeToolCall` 拦截、`prepareRequest` 每轮注入上下文、事件流、steer/followUp、`usage.cost` 计费；多模型可以按岗位路由。 |
-| D2 不用 pi-coding-agent | 产品后端不使用编程智能体，不提供 bash 或通用文件工具 | 不需要每个用户一个沙箱；把提示注入的影响面降到最低。 |
-| D3 编排在代码中 | 岗位链和状态机是普通 TS 代码，模型只负责单个岗位的产出 | 隔离和批准门由代码保证。 |
-| D4 移植到 TS | Python 脚本移植为 `packages/core`，用差分测试与原 Python 对齐 | 技术栈统一；运行时不依赖 Python。 |
-| D5 虚拟文件系统 | 项目仍是"路径 → 字节"的文件树；有 `LocalDirFS` 和 `PostgresFS` 两种实现 | 保留上游的路径约定和哈希语义；可导出为上游插件能直接打开的文件夹。 |
-| D6 提示词来源 | 运行时从 `vendor/ruwen` 读取岗位文件，组装后记录 `prompt_sha256` | 上游更新提示词后，产品只需升级 submodule。 |
-| D7 测试模型 | 单元测试和 e2e 一律使用 pi-ai 的 `fauxProvider`；真实模型只用于 P3 手动验证和带标签的冒烟测试 | 测试确定、免费。 |
-| D8 技术栈 | Node ≥ 22.19、pnpm workspace、TypeScript strict、Next.js（App Router）、Postgres + Drizzle、pg-boss 任务队列、Vitest、Playwright | 单一语言；用 Postgres 做队列，少一个 Redis。 |
-| D9 不依赖 pi-durable | 它被标注为实验性；崩溃续跑用 pg-boss + 步骤检查点自己实现 | 稳定性优先；以后可以再评估。 |
+| 决策                    | 内容                                                                                                                             | 理由                                                                                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1 智能体底座           | `@earendil-works/pi-agent-core` + `@earendil-works/pi-ai` + `@earendil-works/pi-schema`，固定在 1.5.0                            | 小而干净：工具 + JSON Schema 参数、`terminate` 提前结束、`beforeToolCall` 拦截、`prepareRequest` 每轮注入上下文、事件流、steer/followUp、`usage.cost` 计费；多模型可以按岗位路由。 |
+| D2 不用 pi-coding-agent | 产品后端不使用编程智能体，不提供 bash 或通用文件工具                                                                             | 不需要每个用户一个沙箱；把提示注入的影响面降到最低。                                                                                                                               |
+| D3 编排在代码中         | 岗位链和状态机是普通 TS 代码，模型只负责单个岗位的产出                                                                           | 隔离和批准门由代码保证。                                                                                                                                                           |
+| D4 移植到 TS            | Python 脚本移植为 `packages/core`，用差分测试与原 Python 对齐                                                                    | 技术栈统一；运行时不依赖 Python。                                                                                                                                                  |
+| D5 虚拟文件系统         | 项目仍是"路径 → 字节"的文件树；有 `LocalDirFS` 和 `PostgresFS` 两种实现                                                          | 保留上游的路径约定和哈希语义；可导出为上游插件能直接打开的文件夹。                                                                                                                 |
+| D6 提示词来源           | 运行时从 `vendor/ruwen` 读取岗位文件，组装后记录 `prompt_sha256`                                                                 | 上游更新提示词后，产品只需升级 submodule。                                                                                                                                         |
+| D7 测试模型             | 单元测试和 e2e 一律使用 pi-ai 的 `fauxProvider`；真实模型只用于 P3 手动验证和带标签的冒烟测试                                    | 测试确定、免费。                                                                                                                                                                   |
+| D8 技术栈               | Node ≥ 22.19、pnpm workspace、TypeScript strict、Next.js（App Router）、Postgres + Drizzle、pg-boss 任务队列、Vitest、Playwright | 单一语言；用 Postgres 做队列，少一个 Redis。                                                                                                                                       |
+| D9 不依赖 pi-durable    | 它被标注为实验性；崩溃续跑用 pg-boss + 步骤检查点自己实现                                                                        | 稳定性优先；以后可以再评估。                                                                                                                                                       |
 
 ---
 
@@ -160,29 +160,29 @@ ruwen-studio/
 
 按依赖顺序移植。每个模块导出纯函数，所有文件读写都通过 `ProjectFS`。
 
-| 顺序 | Python 文件 | TS 模块 | 要点 |
-|---|---|---|---|
-| 1 | 各文件里的 `sha256_file`、`resolve_under`、路径规范化 | `core/src/fs/*` | 哈希对**原始字节**计算；路径必须留在项目根内；`sha256_directory` 的遍历顺序与 Python 一致。 |
-| 2 | `resource_registry.py`（513 行） | `registry` | validate / select（作用域匹配与 specificity）/ transition / refresh-hash；闭合审计与试写证据校验；`author_path_allowed`。 |
-| 3 | `approval_record.py`（188 行） | `approval` | 5 种 action：`handoff_execute`、`candidate_approve`、`memory_commit`、`resource_activate`、`expression_activate`；reserve → commit / rollback；消费标记位于 `治理/审批/已使用/`。 |
-| 4 | `audit_ledger.py`、`problem_ledger.py` | `ledgers` | JSONL 追加写；事件校验。 |
-| 5 | `story_state.py`（1051 行） | `state` | init / check / register-projection / record-approved / promote-approved / migrate / reconcile；替换快照；陈旧检测。 |
-| 6 | `compile_author_packet.py`（496 行） | `packet` | manifest 精确键校验、预算截断、`FORBIDDEN_ROLE_STEMS`、作者核心段落提取。输出必须与 Python **逐字节一致**。 |
-| 7 | `handoff_validator.py`（298 行） | `handoff` | `--creation-check`（与用户原话的重合检查，原话不落盘）与 `--for-execution`。 |
-| 8 | `project_readiness.py`、`governance_check.py`、`closure_audit.py` | `checks` | |
-| 9 | `init_project.py` | `init` | 从 `vendor/ruwen/.../assets/project-template` 复制，替换 `__PROJECT_ID__`、`__HASH__`。 |
-| — | `migrate_v4_1_preview.py` | 暂不移植 | 列入 P7 之后的待办（用于导入东方战国这类旧项目）。 |
+| 顺序 | Python 文件                                                       | TS 模块         | 要点                                                                                                                                                                              |
+| ---- | ----------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | 各文件里的 `sha256_file`、`resolve_under`、路径规范化             | `core/src/fs/*` | 哈希对**原始字节**计算；路径必须留在项目根内；`sha256_directory` 的遍历顺序与 Python 一致。                                                                                       |
+| 2    | `resource_registry.py`（513 行）                                  | `registry`      | validate / select（作用域匹配与 specificity）/ transition / refresh-hash；闭合审计与试写证据校验；`author_path_allowed`。                                                         |
+| 3    | `approval_record.py`（188 行）                                    | `approval`      | 5 种 action：`handoff_execute`、`candidate_approve`、`memory_commit`、`resource_activate`、`expression_activate`；reserve → commit / rollback；消费标记位于 `治理/审批/已使用/`。 |
+| 4    | `audit_ledger.py`、`problem_ledger.py`                            | `ledgers`       | JSONL 追加写；事件校验。                                                                                                                                                          |
+| 5    | `story_state.py`（1051 行）                                       | `state`         | init / check / register-projection / record-approved / promote-approved / migrate / reconcile；替换快照；陈旧检测。                                                               |
+| 6    | `compile_author_packet.py`（496 行）                              | `packet`        | manifest 精确键校验、预算截断、`FORBIDDEN_ROLE_STEMS`、作者核心段落提取。输出必须与 Python **逐字节一致**。                                                                       |
+| 7    | `handoff_validator.py`（298 行）                                  | `handoff`       | `--creation-check`（与用户原话的重合检查，原话不落盘）与 `--for-execution`。                                                                                                      |
+| 8    | `project_readiness.py`、`governance_check.py`、`closure_audit.py` | `checks`        |                                                                                                                                                                                   |
+| 9    | `init_project.py`                                                 | `init`          | 从 `vendor/ruwen/.../assets/project-template` 复制，替换 `__PROJECT_ID__`、`__HASH__`。                                                                                           |
+| —    | `migrate_v4_1_preview.py`                                         | 暂不移植        | 列入 P7 之后的待办（用于导入东方战国这类旧项目）。                                                                                                                                |
 
 **ProjectFS 接口（草案）**
 
 ```ts
 interface ProjectFS {
   read(path: string): Promise<Uint8Array>;
-  readText(path: string): Promise<string>;           // UTF-8
+  readText(path: string): Promise<string>; // UTF-8
   write(path: string, data: Uint8Array | string): Promise<void>;
   createExclusive(path: string, data: Uint8Array | string): Promise<void>; // 已存在时抛 AlreadyExists
   exists(path: string): Promise<boolean>;
-  list(prefix: string): Promise<string[]>;            // 字典序，与 Python 遍历一致
+  list(prefix: string): Promise<string[]>; // 字典序，与 Python 遍历一致
   remove(path: string): Promise<void>;
   sha256(path: string): Promise<string>;
   transaction<T>(fn: (tx: ProjectFS) => Promise<T>): Promise<T>; // 原子提交；LocalDirFS 用临时目录 + rename 模拟
@@ -197,18 +197,22 @@ interface ProjectFS {
 
 ```ts
 interface RoleSpec<I, O> {
-  id: RoleId;                         // 与上游岗位文件名一致，例如 "xiaoshuo-zuozhe"
-  promptFiles: string[];              // 相对 vendor/ruwen 的路径，按顺序拼接
+  id: RoleId; // 与上游岗位文件名一致，例如 "xiaoshuo-zuozhe"
+  promptFiles: string[]; // 相对 vendor/ruwen 的路径，按顺序拼接
   buildUserMessage(input: I): string; // 只用 input 构造，禁止访问其他数据
   tools(ctx: RoleContext): AgentTool<any>[];
-  output:                             // 两种产出方式
-    | { kind: "text" }                // 小说作者：纯正文
+  output: // 两种产出方式
+    | { kind: "text" } // 小说作者：纯正文
     | { kind: "tool"; toolName: string; schema: JsonSchema }; // 结构化提交，terminate: true
   modelTier: "strong" | "standard" | "cheap";
-  maxTurns: number;                   // 防止循环
+  maxTurns: number; // 防止循环
 }
 
-async function runRole<I, O>(spec: RoleSpec<I, O>, input: I, ctx: RoleContext): Promise<RoleResult<O>>;
+async function runRole<I, O>(
+  spec: RoleSpec<I, O>,
+  input: I,
+  ctx: RoleContext,
+): Promise<RoleResult<O>>;
 // RoleResult = { output: O, usage: Usage[], costTotal: number, promptSha256: string, transcript: AgentMessage[] }
 ```
 
@@ -236,14 +240,14 @@ P0 时确认 pi-ai 1.5.0 的模型目录里有哪些模型 ID，再填默认值�
 
 开始实现前，Codex 必须完整阅读每个岗位文件。下表的 schema 是起点；如果与岗位文件的要求不一致，以岗位文件为准并更新 schema。
 
-| 岗位 | 输入（编排代码构造） | 工具 | 输出 |
-|---|---|---|---|
-| 小说作者 `xiaoshuo-zuozhe` | `core.packet.compile()` 产出的作者资料包全文 | 无 | 纯文本正文，存为 `authoring-ruwen-v5/candidates/` 下的候选稿。禁止规划说明、完成清单、来源解释。 |
-| 情感读者 `qinggan-duzhe` | 正文 + 最少阅读定位（章节号、上一章尾部若干字；具体以岗位文件为准） | `submit_reading` | `{ reactions: [{ anchor: string /*正文中的短引文*/, type: "noticed"\|"expected"\|"misread"\|"lost_interest"\|"felt_explained", note: string }] }` |
-| 文学编辑 `wenxue-bianji` | 正文 + 读者反应 | 按需诊断与submit_edit | `{ decision, edits: [{original, replacement, kind, reason}], problems: [{location, category, condition, handling, result}], return_reason? }`。代码整段替换非空且逐字唯一的original（ADR-005），单项1600字，总量最多15%；原稿及事实/文学修改分别保留，见ADR-006。 |
-| 情节核验员 `qingjie-heyanyuan` | 编辑后正文 + generation field 中"必须发生的可观察事件和用户锁定顺序" | `submit_verdict` | `{ pass: boolean, issues: [{ promise: string, problem: "missing"\|"changed"\|"order", evidence: string }] }` |
-| 现实核验员 `xianshi-heyanyuan` | 编辑后正文 + 相关硬设定（`校验/硬设定规则.md` 中经注册表允许的部分） | `submit_verdict` | `{ pass: boolean, issues: [{ category: "identity"\|"time_space"\|"knowledge_source"\|"physics"\|"institution"\|"ability"\|"canon", evidence: string, rule_ref: string }] }` |
-| 记忆维护员 `jiyi-weihuyuan` | 用户批准正文 + 可读资源元数据（id/path/type/scope/sha256），不预装正文 | `read_resource(id)`按需且受I7约束；只允许对本次实际读取且哈希匹配的资源提出补丁 | 先产出变更预览；预览批准后才提交。`patches:[{path,base_sha256,sections:[{heading,replacement}]}]`；代码应用小节后生成预览，见ADR-006 |
+| 岗位                           | 输入（编排代码构造）                                                   | 工具                                                                            | 输出                                                                                                                                                                                                                                                              |
+| ------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 小说作者 `xiaoshuo-zuozhe`     | `core.packet.compile()` 产出的作者资料包全文                           | 无                                                                              | 纯文本正文，存为 `authoring-ruwen-v5/candidates/` 下的候选稿。禁止规划说明、完成清单、来源解释。                                                                                                                                                                  |
+| 情感读者 `qinggan-duzhe`       | 正文 + 最少阅读定位（章节号、上一章尾部若干字；具体以岗位文件为准）    | `submit_reading`                                                                | `{ reactions: [{ anchor: string /*正文中的短引文*/, type: "noticed"\|"expected"\|"misread"\|"lost_interest"\|"felt_explained", note: string }] }`                                                                                                                 |
+| 文学编辑 `wenxue-bianji`       | 正文 + 读者反应                                                        | 按需诊断与submit_edit                                                           | `{ decision, edits: [{original, replacement, kind, reason}], problems: [{location, category, condition, handling, result}], return_reason? }`。代码整段替换非空且逐字唯一的original（ADR-005），单项1600字，总量最多15%；原稿及事实/文学修改分别保留，见ADR-006。 |
+| 情节核验员 `qingjie-heyanyuan` | 编辑后正文 + generation field 中"必须发生的可观察事件和用户锁定顺序"   | `submit_verdict`                                                                | `{ pass: boolean, issues: [{ promise: string, problem: "missing"\|"changed"\|"order", evidence: string }] }`                                                                                                                                                      |
+| 现实核验员 `xianshi-heyanyuan` | 编辑后正文 + 相关硬设定（`校验/硬设定规则.md` 中经注册表允许的部分）   | `submit_verdict`                                                                | `{ pass: boolean, issues: [{ category: "identity"\|"time_space"\|"knowledge_source"\|"physics"\|"institution"\|"ability"\|"canon", evidence: string, rule_ref: string }] }`                                                                                       |
+| 记忆维护员 `jiyi-weihuyuan`    | 用户批准正文 + 可读资源元数据（id/path/type/scope/sha256），不预装正文 | `read_resource(id)`按需且受I7约束；只允许对本次实际读取且哈希匹配的资源提出补丁 | 先产出变更预览；预览批准后才提交。`patches:[{path,base_sha256,sections:[{heading,replacement}]}]`；代码应用小节后生成预览，见ADR-006                                                                                                                              |
 
 ### 6.4 构思岗位
 
@@ -332,17 +336,17 @@ payment_events(provider, external_event_id UNIQUE, payload jsonb, processed_at)
 
 界面先做简体中文，文案集中管理，方便以后加繁体。
 
-| 页面 | 功能 |
-|---|---|
-| 登录 / 注册 | 邮箱魔法链接 + Google（默认用 Better Auth；落地前确认其 API） |
-| 项目列表 | 新建项目（调用 `core.init`），导入 zip，导出 zip |
-| 项目首页 | 就绪清单（`projectReadiness` 的结果，逐项显示缺什么），最近章节，待处理批准 |
-| 构思 | 与创意协调员对话（SSE 流式）；预览卡（创意通讯门、治理预览、文件对比）带"批准 / 修改 / 拒绝"；下游任务进度 |
-| 章节 | 发起写作；按岗位显示进度和费用；候选稿阅读器；读者反应以批注形式标在正文旁；编辑决定与修改记录；两份核验结论；批准 / 退回 / 放弃 |
-| 记忆提交 | 逐文件对比，批准后提交 |
-| 项目文件 | 只读浏览器（参考上游 `07-项目阅读器`），显示注册表状态和作用域 |
-| 账户与计费 | 余额、用量明细（每次运行、每个岗位）、购买 / 订阅、发票链接 |
-| 管理后台 | 用户、成本、失败任务、手动补偿额度 |
+| 页面        | 功能                                                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 登录 / 注册 | 邮箱魔法链接 + Google（默认用 Better Auth；落地前确认其 API）                                                                    |
+| 项目列表    | 新建项目（调用 `core.init`），导入 zip，导出 zip                                                                                 |
+| 项目首页    | 就绪清单（`projectReadiness` 的结果，逐项显示缺什么），最近章节，待处理批准                                                      |
+| 构思        | 与创意协调员对话（SSE 流式）；预览卡（创意通讯门、治理预览、文件对比）带"批准 / 修改 / 拒绝"；下游任务进度                       |
+| 章节        | 发起写作；按岗位显示进度和费用；候选稿阅读器；读者反应以批注形式标在正文旁；编辑决定与修改记录；两份核验结论；批准 / 退回 / 放弃 |
+| 记忆提交    | 逐文件对比，批准后提交                                                                                                           |
+| 项目文件    | 只读浏览器（参考上游 `07-项目阅读器`），显示注册表状态和作用域                                                                   |
+| 账户与计费  | 余额、用量明细（每次运行、每个岗位）、购买 / 订阅、发票链接                                                                      |
+| 管理后台    | 用户、成本、失败任务、手动补偿额度                                                                                               |
 
 API 约定：
 
@@ -519,32 +523,32 @@ BYOK；迁移 `migrate_v4_1_preview`（导入东方战国这类旧项目）；�
 
 ## 13. 测试策略汇总
 
-| 层 | 工具 | 内容 |
-|---|---|---|
-| core 单元 | Vitest | 36 个移植测试 + 不变量测试 |
-| core 差分 | Vitest + Python 3.11 | TS 与上游 Python 行为一致 |
-| FS 契约 | Vitest | LocalDirFS 与 PostgresFS 跑同一套 |
-| agents | Vitest + faux | 每个岗位的输出、重试、隔离哨兵 |
-| pipeline | Vitest + faux | 状态机全部分支、取消、崩溃恢复 |
-| billing | Vitest | 账本恒等式、并发、幂等 |
-| e2e | Playwright + faux | 第 P5 节的用户流程、租户隔离 |
-| 真实模型 | 手动或带标签 | P3 报告；上线前冒烟 |
+| 层        | 工具                 | 内容                              |
+| --------- | -------------------- | --------------------------------- |
+| core 单元 | Vitest               | 36 个移植测试 + 不变量测试        |
+| core 差分 | Vitest + Python 3.11 | TS 与上游 Python 行为一致         |
+| FS 契约   | Vitest               | LocalDirFS 与 PostgresFS 跑同一套 |
+| agents    | Vitest + faux        | 每个岗位的输出、重试、隔离哨兵    |
+| pipeline  | Vitest + faux        | 状态机全部分支、取消、崩溃恢复    |
+| billing   | Vitest               | 账本恒等式、并发、幂等            |
+| e2e       | Playwright + faux    | 第 P5 节的用户流程、租户隔离      |
+| 真实模型  | 手动或带标签         | P3 报告；上线前冒烟               |
 
 ---
 
 ## 14. 待人类决定的问题（Codex 先按默认值实现，并保持可替换）
 
-| # | 问题 | 默认 |
-|---|---|---|
-| Q1 | 上游仓库的许可证：仓库里没有 LICENSE。产品方必须是作者本人，或已获授权。 | 假定产品方就是作者本人。 |
-| Q2 | 收款主体与支付服务商（Lemon Squeezy / Paddle / Polar 等名义商户，或海外公司 + Stripe）。 | 先实现 `MockProvider` 和 Lemon Squeezy 适配器。 |
-| Q3 | 目标用户地区。如果面向中国大陆，涉及 ICP 备案、生成式 AI 备案和微信 / 支付宝收款，工作量大幅增加。 | 第一版面向台港和海外华文用户；不做大陆部署。 |
-| Q4 | 默认模型和价格倍数。 | P3 根据实测成本给出建议，由人类拍板。 |
-| Q5 | 外部知识顾问的搜索服务（Tavily / Exa / Brave，或模型自带的联网搜索）。 | 先做 `SearchProvider` 接口和一个实现；没有配置 key 时这个工具不可用，顾问只基于已有资料工作。 |
-| Q6 | 部署平台和区域。 | Fly.io 或 Railway，东京区；托管 Postgres。 |
-| Q7 | 情感读者的"最少阅读定位"具体包括什么。 | 章节号 + 上一章批准正文的最后 600 字；以岗位文件为准。 |
-| Q8 | 编辑判定为 RESTAGE 时退回给谁。 | 暂停，由用户选择"让作者重写（附编辑理由）"或"退回构思"。 |
-| Q9 | 用户内容的数据政策（是否允许用于改进产品）。 | 不用于训练，不与第三方共享，除非用户主动同意；模型调用只走商用 API。 |
+| #   | 问题                                                                                               | 默认                                                                                          |
+| --- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Q1  | 上游仓库的许可证：仓库里没有 LICENSE。产品方必须是作者本人，或已获授权。                           | 假定产品方就是作者本人。                                                                      |
+| Q2  | 收款主体与支付服务商（Lemon Squeezy / Paddle / Polar 等名义商户，或海外公司 + Stripe）。           | 先实现 `MockProvider` 和 Lemon Squeezy 适配器。                                               |
+| Q3  | 目标用户地区。如果面向中国大陆，涉及 ICP 备案、生成式 AI 备案和微信 / 支付宝收款，工作量大幅增加。 | 第一版面向台港和海外华文用户；不做大陆部署。                                                  |
+| Q4  | 默认模型和价格倍数。                                                                               | P3 根据实测成本给出建议，由人类拍板。                                                         |
+| Q5  | 外部知识顾问的搜索服务（Tavily / Exa / Brave，或模型自带的联网搜索）。                             | 先做 `SearchProvider` 接口和一个实现；没有配置 key 时这个工具不可用，顾问只基于已有资料工作。 |
+| Q6  | 部署平台和区域。                                                                                   | Fly.io 或 Railway，东京区；托管 Postgres。                                                    |
+| Q7  | 情感读者的"最少阅读定位"具体包括什么。                                                             | 章节号 + 上一章批准正文的最后 600 字；以岗位文件为准。                                        |
+| Q8  | 编辑判定为 RESTAGE 时退回给谁。                                                                    | 暂停，由用户选择"让作者重写（附编辑理由）"或"退回构思"。                                      |
+| Q9  | 用户内容的数据政策（是否允许用于改进产品）。                                                       | 不用于训练，不与第三方共享，除非用户主动同意；模型调用只走商用 API。                          |
 
 ---
 

@@ -170,17 +170,16 @@ it("custom input fails closed on an empty story preview instead of compiling unr
   ).toBe(false);
 }, 30000);
 
-it.each([
-  "",
-  "  ",
-  "字".repeat(12001),
-])("rejects invalid custom input before creating a model runtime", async (brief) => {
-  await expect(
-    runP3Smoke({
-      url: inject("databaseUrl"),
-      directory: await folder(),
-      mode: "record",
-      brief,
-    }),
-  ).rejects.toThrow("1–12000");
-});
+it.each(["", "  ", "字".repeat(12001)])(
+  "rejects invalid custom input before creating a model runtime",
+  async (brief) => {
+    await expect(
+      runP3Smoke({
+        url: inject("databaseUrl"),
+        directory: await folder(),
+        mode: "record",
+        brief,
+      }),
+    ).rejects.toThrow("1–12000");
+  },
+);

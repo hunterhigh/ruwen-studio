@@ -415,31 +415,31 @@ it("audit → candidate approval → isolated noncanonical trial → explicit ac
   ).not.toContain(p.raw);
 }, 30000);
 
-it.each([
-  "missing",
-  "high",
-  "automatic",
-] as const)("%s closure evidence cannot move proposed text into the registry or run a trial", async (mode) => {
-  const p = await setup(
-    mode === "automatic"
-      ? { content: "必须逐项完成以下动作，然后最后完成交接。" }
-      : { review: mode },
-  );
-  const preview = await p.proposal();
-  expect(preview.closureAudit.status).not.toBe("passed");
-  const count = p.requests.length;
-  expect(await p.approve(preview)).toMatchObject({
-    ok: false,
-    error: { code: "CLOSURE_AUDIT_REQUIRED" },
-  });
-  expect(p.requests).toHaveLength(count);
-  expect(await p.fs.exists(preview.resource.path)).toBe(false);
-  expect(
-    (await registry.readRegistry(p.fs)).resources.some(
-      (r) => r.id === preview.resource.id,
-    ),
-  ).toBe(false);
-}, 30000);
+it.each(["missing", "high", "automatic"] as const)(
+  "%s closure evidence cannot move proposed text into the registry or run a trial",
+  async (mode) => {
+    const p = await setup(
+      mode === "automatic"
+        ? { content: "必须逐项完成以下动作，然后最后完成交接。" }
+        : { review: mode },
+    );
+    const preview = await p.proposal();
+    expect(preview.closureAudit.status).not.toBe("passed");
+    const count = p.requests.length;
+    expect(await p.approve(preview)).toMatchObject({
+      ok: false,
+      error: { code: "CLOSURE_AUDIT_REQUIRED" },
+    });
+    expect(p.requests).toHaveLength(count);
+    expect(await p.fs.exists(preview.resource.path)).toBe(false);
+    expect(
+      (await registry.readRegistry(p.fs)).resources.some(
+        (r) => r.id === preview.resource.id,
+      ),
+    ).toBe(false);
+  },
+  30000,
+);
 
 it("compiler reads only owned approved facts; preview approval registers state and synchronizes the default manifest so a real author packet compiles", async () => {
   const p = await setup();
@@ -616,55 +616,61 @@ it("noncanonical trial contamination fails without an activation preview or auto
   ).toBe(1);
 }, 30000);
 
-it.each([
-  "role_response",
-  "role_completed",
-])("compiler SIGKILL at %s restores metadata without another provider request or duplicate projection previews", async (boundary) => {
-  const p = await setup(),
-    task = value(await p.compile());
-  await killIdeationAt(
-    p.db,
-    p.actor.projectId,
-    {
-      kind: "ideation",
-      projectId: p.actor.projectId,
-      ownerId: p.actor.userId,
-      runId: task.id,
-    },
-    boundary,
-    inject("databaseUrl"),
-    p.worker.queue,
-  );
-  await p.handle(task.id);
-  await p.handle(task.id);
-  expect(p.requests).toHaveLength(0);
-  expect(
-    value(await p.service.getIdeationTask(p.actor, { taskId: task.id })).status,
-  ).toBe(
-    boundary === "role_response" ? "INTERRUPTED" : "AWAITING_PREVIEW_APPROVAL",
-  );
-  expect(
-    (await p.pending()).filter((v) => v.kind === "generation_field"),
-  ).toHaveLength(boundary === "role_response" ? 0 : 1);
-}, 30000);
+it.each(["role_response", "role_completed"])(
+  "compiler SIGKILL at %s restores metadata without another provider request or duplicate projection previews",
+  async (boundary) => {
+    const p = await setup(),
+      task = value(await p.compile());
+    await killIdeationAt(
+      p.db,
+      p.actor.projectId,
+      {
+        kind: "ideation",
+        projectId: p.actor.projectId,
+        ownerId: p.actor.userId,
+        runId: task.id,
+      },
+      boundary,
+      inject("databaseUrl"),
+      p.worker.queue,
+    );
+    await p.handle(task.id);
+    await p.handle(task.id);
+    expect(p.requests).toHaveLength(0);
+    expect(
+      value(await p.service.getIdeationTask(p.actor, { taskId: task.id }))
+        .status,
+    ).toBe(
+      boundary === "role_response"
+        ? "INTERRUPTED"
+        : "AWAITING_PREVIEW_APPROVAL",
+    );
+    expect(
+      (await p.pending()).filter((v) => v.kind === "generation_field"),
+    ).toHaveLength(boundary === "role_response" ? 0 : 1);
+  },
+  30000,
+);
 
-it.each([
-  2200, 2201,
-])("generation field is bounded by Unicode codepoints, including %s astral characters", async (length) => {
-  const p = await setup({ generation: "𠀀".repeat(length) });
-  const task = value(await p.compile());
-  await p.handle(task.id);
-  const saved = value(
-    await p.service.getIdeationTask(p.actor, { taskId: task.id }),
-  );
-  expect(saved.status).toBe(
-    length === 2200 ? "AWAITING_PREVIEW_APPROVAL" : "FAILED",
-  );
-  const previews = await p.pending();
-  expect(previews).toHaveLength(length === 2200 ? 1 : 0);
-  if (previews[0]?.kind === "generation_field")
-    expect(previews[0].characterCount).toBe(2200);
-}, 30000);
+it.each([2200, 2201])(
+  "generation field is bounded by Unicode codepoints, including %s astral characters",
+  async (length) => {
+    const p = await setup({ generation: "𠀀".repeat(length) });
+    const task = value(await p.compile());
+    await p.handle(task.id);
+    const saved = value(
+      await p.service.getIdeationTask(p.actor, { taskId: task.id }),
+    );
+    expect(saved.status).toBe(
+      length === 2200 ? "AWAITING_PREVIEW_APPROVAL" : "FAILED",
+    );
+    const previews = await p.pending();
+    expect(previews).toHaveLength(length === 2200 ? 1 : 0);
+    if (previews[0]?.kind === "generation_field")
+      expect(previews[0].characterCount).toBe(2200);
+  },
+  30000,
+);
 
 it("compiler cannot invent locked commitments and source/state changes block admission or approval without writes", async () => {
   const p = await setup({ invent: true });
@@ -748,39 +754,40 @@ it("compilation locators enforce foreign-session and resource ownership before s
   expect(p.requests).toHaveLength(0);
 }, 30000);
 
-it.each([
-  "role_response",
-  "role_completed",
-])("trial SIGKILL at %s preserves the candidate and never fabricates or repeats trial evidence", async (boundary) => {
-  const p = await setup(),
-    preview = await p.proposal();
-  const id = value(await p.approve(preview)).startedTaskId;
-  if (!id) throw new Error("trial");
-  const count = p.requests.length;
-  await killIdeationAt(
-    p.db,
-    p.actor.projectId,
-    {
-      kind: "ideation",
-      projectId: p.actor.projectId,
-      ownerId: p.actor.userId,
-      runId: id,
-    },
-    boundary,
-    inject("databaseUrl"),
-    p.worker.queue,
-  );
-  await p.handle(id);
-  expect(p.requests).toHaveLength(count);
-  expect(
-    (await registry.readRegistry(p.fs)).resources.find(
-      (r) => r.id === preview.resource.id,
-    )?.status,
-  ).toBe("candidate");
-  expect(
-    (await p.pending()).filter(
-      (v) =>
-        v.kind === "expression_candidate" && v.approvalStage === "activation",
-    ),
-  ).toHaveLength(boundary === "role_response" ? 0 : 1);
-}, 30000);
+it.each(["role_response", "role_completed"])(
+  "trial SIGKILL at %s preserves the candidate and never fabricates or repeats trial evidence",
+  async (boundary) => {
+    const p = await setup(),
+      preview = await p.proposal();
+    const id = value(await p.approve(preview)).startedTaskId;
+    if (!id) throw new Error("trial");
+    const count = p.requests.length;
+    await killIdeationAt(
+      p.db,
+      p.actor.projectId,
+      {
+        kind: "ideation",
+        projectId: p.actor.projectId,
+        ownerId: p.actor.userId,
+        runId: id,
+      },
+      boundary,
+      inject("databaseUrl"),
+      p.worker.queue,
+    );
+    await p.handle(id);
+    expect(p.requests).toHaveLength(count);
+    expect(
+      (await registry.readRegistry(p.fs)).resources.find(
+        (r) => r.id === preview.resource.id,
+      )?.status,
+    ).toBe("candidate");
+    expect(
+      (await p.pending()).filter(
+        (v) =>
+          v.kind === "expression_candidate" && v.approvalStage === "activation",
+      ),
+    ).toHaveLength(boundary === "role_response" ? 0 : 1);
+  },
+  30000,
+);

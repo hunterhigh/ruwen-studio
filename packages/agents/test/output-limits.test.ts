@@ -49,36 +49,36 @@ it("all role budgets have a basis and fit the installed catalog, including think
     }
   }
 });
-it.each([
-  "xiaoshuo-zuozhe",
-  "qinggan-duzhe",
-] as const)("faux length in %s never retries or accepts even a complete tool call; usage survives", async (id) => {
-  const response =
-    id === "xiaoshuo-zuozhe"
-      ? FAUX_PROSE
-      : fauxToolCall("submit_reading", { reactions: [] });
-  let cap: number | undefined;
-  const runtime = createFauxRuntime([
-    (ctx, options) => {
-      expect(ctx.messages).toHaveLength(2);
-      cap = options?.maxTokens;
-      return fauxAssistantMessage(response, { stopReason: "length" });
-    },
-  ]);
-  const failure = await runRole(
-    id,
-    { packet: "测试作者资料包", prose: FAUX_PROSE },
-    { fs: p.fs, projectKey: "test-project", runtime },
-  ).catch((e: unknown) => e);
-  expect(failure).toBeInstanceOf(RoleTruncatedError);
-  if (!(failure instanceof RoleTruncatedError))
-    throw new Error("Missing failure");
-  expect(runtime.faux.state.callCount).toBe(1);
-  expect(cap).toBe(roleGenerationPolicy(id).maxTokens);
-  expect(failure.partial?.usage).toHaveLength(1);
-  expect(failure.partial?.usage[0]?.output).toBeGreaterThan(0);
-  expect(failure.partial?.output).toBe("");
-});
+it.each(["xiaoshuo-zuozhe", "qinggan-duzhe"] as const)(
+  "faux length in %s never retries or accepts even a complete tool call; usage survives",
+  async (id) => {
+    const response =
+      id === "xiaoshuo-zuozhe"
+        ? FAUX_PROSE
+        : fauxToolCall("submit_reading", { reactions: [] });
+    let cap: number | undefined;
+    const runtime = createFauxRuntime([
+      (ctx, options) => {
+        expect(ctx.messages).toHaveLength(2);
+        cap = options?.maxTokens;
+        return fauxAssistantMessage(response, { stopReason: "length" });
+      },
+    ]);
+    const failure = await runRole(
+      id,
+      { packet: "测试作者资料包", prose: FAUX_PROSE },
+      { fs: p.fs, projectKey: "test-project", runtime },
+    ).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(RoleTruncatedError);
+    if (!(failure instanceof RoleTruncatedError))
+      throw new Error("Missing failure");
+    expect(runtime.faux.state.callCount).toBe(1);
+    expect(cap).toBe(roleGenerationPolicy(id).maxTokens);
+    expect(failure.partial?.usage).toHaveLength(1);
+    expect(failure.partial?.usage[0]?.output).toBeGreaterThan(0);
+    expect(failure.partial?.output).toBe("");
+  },
+);
 it.each([
   ["not unique", { original: "甲" }],
   ["not found", { original: "不存在" }],

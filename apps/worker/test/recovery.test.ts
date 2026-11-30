@@ -193,58 +193,65 @@ it.each([
   "AWAITING_MEMORY_APPROVAL",
   "MEMORY_COMMITTED",
   "DONE",
-])("SIGKILL inside %s transaction resumes from committed state without duplicate role costs or approval consumption", async (stage) => {
-  const p = await setup(stage);
-  const before = await p.fs.sha256("世界/当前态势.md");
-  const first = child(p.service, p.task, { kind: "checkpoint", name: stage });
-  await first.wait("fault");
-  first.proc.kill("SIGKILL");
-  await first.closed;
-  const second = child(p.service, p.task);
-  const result = await second.wait("completed");
-  const expected =
-    p.task.kind === "chapter"
-      ? "AWAITING_CANDIDATE_APPROVAL"
-      : p.task.kind === "candidate"
-        ? "CANDIDATE_APPROVED"
-        : p.task.kind === "memory_preview"
-          ? "AWAITING_MEMORY_APPROVAL"
-          : "DONE";
-  expect(result.status).toBe(expected);
-  const counts = await p.service.db.pool.query<{ role_id: string; n: string }>(
-    "SELECT r.role_id,count(c.role_run_id) n FROM role_runs r LEFT JOIN role_cost_events c ON c.role_run_id=r.id WHERE r.run_id=$1 GROUP BY r.role_id",
-    [p.id],
-  );
-  expect(counts.rows.every((row) => row.n === "1")).toBe(true);
-  const settled = await p.service.db.pool.query<{
-    n: string;
-    charged: string;
-    expected: string;
-  }>(
-    "SELECT count(l.id) n,min(l.delta_credits)::text charged,ceil(c.cost_usd*rs.cost_markup*rs.credits_per_usd)::bigint::text expected FROM role_runs r JOIN role_cost_events c ON c.role_run_id=r.id JOIN credit_reservations rs ON rs.run_id=r.run_id LEFT JOIN credit_ledger l ON l.ref_type='role' AND l.ref_id=r.id::text AND l.reason='role_usage' WHERE r.run_id=$1 GROUP BY r.id,c.cost_usd,rs.cost_markup,rs.credits_per_usd",
-    [p.id],
-  );
-  expect(settled.rows).toHaveLength(counts.rows.length);
-  for (const row of settled.rows) {
-    expect(row.n).toBe("1");
-    expect(BigInt(row.charged)).toBe(-BigInt(row.expected));
-  }
-  expect(counts.rowCount).toBe(
-    p.task.kind === "chapter" || p.task.kind === "candidate" ? 5 : 6,
-  );
-  const run = await loadRun(p.fs, p.id);
-  expect(await p.fs.exists(run.target)).toBe(p.task.kind !== "chapter");
-  const usage = await p.fs.list("治理/审批/已使用");
-  expect(
-    usage.filter((path) => path.endsWith(`/candidate-${p.id}.json`)),
-  ).toHaveLength(p.task.kind === "chapter" ? 0 : 1);
-  expect(
-    usage.filter((path) => path.endsWith(`/memory-${p.id}.json`)),
-  ).toHaveLength(p.task.kind === "memory" ? 1 : 0);
-  expect((await p.fs.sha256("世界/当前态势.md")) === before).toBe(
-    p.task.kind !== "memory",
-  );
-}, 40000);
+])(
+  "SIGKILL inside %s transaction resumes from committed state without duplicate role costs or approval consumption",
+  async (stage) => {
+    const p = await setup(stage);
+    const before = await p.fs.sha256("世界/当前态势.md");
+    const first = child(p.service, p.task, { kind: "checkpoint", name: stage });
+    await first.wait("fault");
+    first.proc.kill("SIGKILL");
+    await first.closed;
+    const second = child(p.service, p.task);
+    const result = await second.wait("completed");
+    const expected =
+      p.task.kind === "chapter"
+        ? "AWAITING_CANDIDATE_APPROVAL"
+        : p.task.kind === "candidate"
+          ? "CANDIDATE_APPROVED"
+          : p.task.kind === "memory_preview"
+            ? "AWAITING_MEMORY_APPROVAL"
+            : "DONE";
+    expect(result.status).toBe(expected);
+    const counts = await p.service.db.pool.query<{
+      role_id: string;
+      n: string;
+    }>(
+      "SELECT r.role_id,count(c.role_run_id) n FROM role_runs r LEFT JOIN role_cost_events c ON c.role_run_id=r.id WHERE r.run_id=$1 GROUP BY r.role_id",
+      [p.id],
+    );
+    expect(counts.rows.every((row) => row.n === "1")).toBe(true);
+    const settled = await p.service.db.pool.query<{
+      n: string;
+      charged: string;
+      expected: string;
+    }>(
+      "SELECT count(l.id) n,min(l.delta_credits)::text charged,ceil(c.cost_usd*rs.cost_markup*rs.credits_per_usd)::bigint::text expected FROM role_runs r JOIN role_cost_events c ON c.role_run_id=r.id JOIN credit_reservations rs ON rs.run_id=r.run_id LEFT JOIN credit_ledger l ON l.ref_type='role' AND l.ref_id=r.id::text AND l.reason='role_usage' WHERE r.run_id=$1 GROUP BY r.id,c.cost_usd,rs.cost_markup,rs.credits_per_usd",
+      [p.id],
+    );
+    expect(settled.rows).toHaveLength(counts.rows.length);
+    for (const row of settled.rows) {
+      expect(row.n).toBe("1");
+      expect(BigInt(row.charged)).toBe(-BigInt(row.expected));
+    }
+    expect(counts.rowCount).toBe(
+      p.task.kind === "chapter" || p.task.kind === "candidate" ? 5 : 6,
+    );
+    const run = await loadRun(p.fs, p.id);
+    expect(await p.fs.exists(run.target)).toBe(p.task.kind !== "chapter");
+    const usage = await p.fs.list("治理/审批/已使用");
+    expect(
+      usage.filter((path) => path.endsWith(`/candidate-${p.id}.json`)),
+    ).toHaveLength(p.task.kind === "chapter" ? 0 : 1);
+    expect(
+      usage.filter((path) => path.endsWith(`/memory-${p.id}.json`)),
+    ).toHaveLength(p.task.kind === "memory" ? 1 : 0);
+    expect((await p.fs.sha256("世界/当前态势.md")) === before).toBe(
+      p.task.kind !== "memory",
+    );
+  },
+  40000,
+);
 it.each([
   "xiaoshuo-zuozhe",
   "qinggan-duzhe",
@@ -252,57 +259,65 @@ it.each([
   "qingjie-heyanyuan",
   "xianshi-heyanyuan",
   "jiyi-weihuyuan",
-])("SIGKILL after %s result commit reuses the result on redelivery", async (role) => {
-  const p = await setup(role);
-  const first = child(p.service, p.task, {
-    kind: "role_completed",
-    name: role,
-  });
-  await first.wait("fault");
-  first.proc.kill("SIGKILL");
-  await first.closed;
-  const second = child(p.service, p.task);
-  expect((await second.wait("completed")).status).toBe(
-    role === "jiyi-weihuyuan"
-      ? "AWAITING_MEMORY_APPROVAL"
-      : "AWAITING_CANDIDATE_APPROVAL",
-  );
-  const result = await p.service.db.pool.query(
-    "SELECT 1 FROM role_runs r JOIN role_cost_events c ON c.role_run_id=r.id WHERE r.run_id=$1 AND role_id=$2",
-    [p.id, role],
-  );
-  expect(result.rowCount).toBe(1);
-}, 40000);
-it.each([
-  "xiaoshuo-zuozhe",
-  "jiyi-weihuyuan",
-])("SIGKILL after %s response but before persistence blocks an automatic second model request", async (role) => {
-  const p = await setup(role);
-  const first = child(p.service, p.task, { kind: "role_response", name: role });
-  await first.wait("fault");
-  first.proc.kill("SIGKILL");
-  await first.closed;
-  const second = child(p.service, p.task);
-  expect((await second.wait("completed")).status).toBe("FAILED");
-  const run = await loadRun(p.fs, p.id);
-  expect(run.error).toContain("unknown provider outcome");
-  const cost = await p.service.db.pool.query<{
-    status: string;
-    cost_usd: string | null;
-  }>("SELECT status,cost_usd FROM role_runs WHERE run_id=$1 AND role_id=$2", [
-    p.id,
-    role,
-  ]);
-  expect(cost.rows[0]).toEqual({ status: "running", cost_usd: null });
-  const held = (
-    await p.service.db.pool.query<{ status: string; remaining: string }>(
-      "SELECT status,remaining::text FROM credit_reservations WHERE run_id=$1",
-      [p.id],
-    )
-  ).rows[0];
-  expect(held?.status).toBe("review");
-  expect(BigInt(held?.remaining ?? "0")).toBeGreaterThan(0n);
-}, 40000);
+])(
+  "SIGKILL after %s result commit reuses the result on redelivery",
+  async (role) => {
+    const p = await setup(role);
+    const first = child(p.service, p.task, {
+      kind: "role_completed",
+      name: role,
+    });
+    await first.wait("fault");
+    first.proc.kill("SIGKILL");
+    await first.closed;
+    const second = child(p.service, p.task);
+    expect((await second.wait("completed")).status).toBe(
+      role === "jiyi-weihuyuan"
+        ? "AWAITING_MEMORY_APPROVAL"
+        : "AWAITING_CANDIDATE_APPROVAL",
+    );
+    const result = await p.service.db.pool.query(
+      "SELECT 1 FROM role_runs r JOIN role_cost_events c ON c.role_run_id=r.id WHERE r.run_id=$1 AND role_id=$2",
+      [p.id, role],
+    );
+    expect(result.rowCount).toBe(1);
+  },
+  40000,
+);
+it.each(["xiaoshuo-zuozhe", "jiyi-weihuyuan"])(
+  "SIGKILL after %s response but before persistence blocks an automatic second model request",
+  async (role) => {
+    const p = await setup(role);
+    const first = child(p.service, p.task, {
+      kind: "role_response",
+      name: role,
+    });
+    await first.wait("fault");
+    first.proc.kill("SIGKILL");
+    await first.closed;
+    const second = child(p.service, p.task);
+    expect((await second.wait("completed")).status).toBe("FAILED");
+    const run = await loadRun(p.fs, p.id);
+    expect(run.error).toContain("unknown provider outcome");
+    const cost = await p.service.db.pool.query<{
+      status: string;
+      cost_usd: string | null;
+    }>("SELECT status,cost_usd FROM role_runs WHERE run_id=$1 AND role_id=$2", [
+      p.id,
+      role,
+    ]);
+    expect(cost.rows[0]).toEqual({ status: "running", cost_usd: null });
+    const held = (
+      await p.service.db.pool.query<{ status: string; remaining: string }>(
+        "SELECT status,remaining::text FROM credit_reservations WHERE run_id=$1",
+        [p.id],
+      )
+    ).rows[0];
+    expect(held?.status).toBe("review");
+    expect(BigInt(held?.remaining ?? "0")).toBeGreaterThan(0n);
+  },
+  40000,
+);
 it("actual pg-boss heartbeat expiry redelivers a killed worker job to a new worker", async () => {
   const p = await setup("AUTHOR_DONE");
   const first = child(p.service, undefined, {

@@ -259,78 +259,91 @@ it.each([
   "waibu-zhishi-guwen",
   "biaoxian-shejishi",
   "gushi-gousishi",
-] as RoleId[])("approved %s dispatch runs once in fresh context and produces only an isolated pending preview", async (role) => {
-  const p = await setup(role);
-  const before = await p.fs.sha256("世界/当前态势.md");
-  expect(p.requests.every((r) => r.role === "chuangyi-xietiaoyuan")).toBe(true);
-  const request = {
-    previewId: p.handoff.id,
-    expectedSha256: p.handoff.sha256,
-    confirmed: true as const,
-    clientRequestId: randomUUID() as never,
-  };
-  const [a, b] = await Promise.all([
-    p.service.approvePreview(p.actor, request),
-    p.service.approvePreview(p.actor, request),
-  ]);
-  expect(a).toEqual(b);
-  const receipt = value(a);
-  expect(receipt.coreApprovals[0]?.action).toBe("handoff_execute");
-  if (!receipt.startedTaskId) throw new Error("task");
-  expect(
-    await approval.eventIsCommitted(p.fs, String(receipt.coreApprovals[0]?.id)),
-  ).toBe(true);
-  await p.handle(receipt.startedTaskId);
-  await p.handle(receipt.startedTaskId);
-  const task = value(
-    await p.service.getIdeationTask(p.actor, { taskId: receipt.startedTaskId }),
-  );
-  expect(task.status).toBe(
-    role === "waibu-zhishi-guwen"
-      ? "AWAITING_LEARNING_PLAN_APPROVAL"
-      : "AWAITING_PREVIEW_APPROVAL",
-  );
-  const previews = value(
-    await p.service.listPreviews(p.actor, {
-      sessionId: p.session.id,
-      status: "pending",
-    }),
-  ).items;
-  expect(previews).toHaveLength(1);
-  expect(previews[0]?.kind).toBe(
-    role === "waibu-zhishi-guwen"
-      ? "learning_plan"
-      : role === "biaoxian-shejishi"
-        ? "expression_candidate"
-        : "file_patch",
-  );
-  expect(
-    p.requests.filter((r) => r.role !== "chuangyi-xietiaoyuan"),
-  ).toHaveLength(1);
-  for (const request of p.requests.filter(
-    (r) => r.role !== "chuangyi-xietiaoyuan",
-  )) {
-    expect(request.context).not.toContain(p.raw);
-    expect(request.context).not.toContain("raw_user_text");
-    expect(request.context).not.toContain("conversation");
-  }
-  const exposed = {
-    receipt,
-    task,
-    previews,
-    events: value(
-      await p.service.listIdeationEvents(p.actor, { sessionId: p.session.id }),
-    ).items,
-  };
-  expect(JSON.stringify(exposed)).not.toContain(p.raw);
-  expect(await p.fs.sha256("世界/当前态势.md")).toBe(before);
-  expect(
-    await p.service.approvePreview(p.actor, {
-      ...request,
+] as RoleId[])(
+  "approved %s dispatch runs once in fresh context and produces only an isolated pending preview",
+  async (role) => {
+    const p = await setup(role);
+    const before = await p.fs.sha256("世界/当前态势.md");
+    expect(p.requests.every((r) => r.role === "chuangyi-xietiaoyuan")).toBe(
+      true,
+    );
+    const request = {
+      previewId: p.handoff.id,
+      expectedSha256: p.handoff.sha256,
+      confirmed: true as const,
       clientRequestId: randomUUID() as never,
-    }),
-  ).toMatchObject({ ok: false, error: { code: "ALREADY_DECIDED" } });
-}, 30000);
+    };
+    const [a, b] = await Promise.all([
+      p.service.approvePreview(p.actor, request),
+      p.service.approvePreview(p.actor, request),
+    ]);
+    expect(a).toEqual(b);
+    const receipt = value(a);
+    expect(receipt.coreApprovals[0]?.action).toBe("handoff_execute");
+    if (!receipt.startedTaskId) throw new Error("task");
+    expect(
+      await approval.eventIsCommitted(
+        p.fs,
+        String(receipt.coreApprovals[0]?.id),
+      ),
+    ).toBe(true);
+    await p.handle(receipt.startedTaskId);
+    await p.handle(receipt.startedTaskId);
+    const task = value(
+      await p.service.getIdeationTask(p.actor, {
+        taskId: receipt.startedTaskId,
+      }),
+    );
+    expect(task.status).toBe(
+      role === "waibu-zhishi-guwen"
+        ? "AWAITING_LEARNING_PLAN_APPROVAL"
+        : "AWAITING_PREVIEW_APPROVAL",
+    );
+    const previews = value(
+      await p.service.listPreviews(p.actor, {
+        sessionId: p.session.id,
+        status: "pending",
+      }),
+    ).items;
+    expect(previews).toHaveLength(1);
+    expect(previews[0]?.kind).toBe(
+      role === "waibu-zhishi-guwen"
+        ? "learning_plan"
+        : role === "biaoxian-shejishi"
+          ? "expression_candidate"
+          : "file_patch",
+    );
+    expect(
+      p.requests.filter((r) => r.role !== "chuangyi-xietiaoyuan"),
+    ).toHaveLength(1);
+    for (const request of p.requests.filter(
+      (r) => r.role !== "chuangyi-xietiaoyuan",
+    )) {
+      expect(request.context).not.toContain(p.raw);
+      expect(request.context).not.toContain("raw_user_text");
+      expect(request.context).not.toContain("conversation");
+    }
+    const exposed = {
+      receipt,
+      task,
+      previews,
+      events: value(
+        await p.service.listIdeationEvents(p.actor, {
+          sessionId: p.session.id,
+        }),
+      ).items,
+    };
+    expect(JSON.stringify(exposed)).not.toContain(p.raw);
+    expect(await p.fs.sha256("世界/当前态势.md")).toBe(before);
+    expect(
+      await p.service.approvePreview(p.actor, {
+        ...request,
+        clientRequestId: randomUUID() as never,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "ALREADY_DECIDED" } });
+  },
+  30000,
+);
 
 it("external search is absent during planning and available only in a separately approved investigation; replacing the parent hold works with exactly one reservation available", async () => {
   let searches = 0;
@@ -469,78 +482,85 @@ it("source changes persist stale previews before filtering and cannot consume an
 it.each([
   "治理/审批/forged.md",
   "世界/RAW_USER_ONLY_必须始终留在协调员消息表中的独特原始措辞甲乙丙丁戊己.md",
-])("model-controlled new path %s cannot bypass reserved paths or original-wording isolation", async (path) => {
-  const p = await setup("xiangmu-zhiliyuan", {
-    newFile: {
-      resource_id: "fresh-world",
-      path,
-      type: "world",
-      content: "两城之间的道路仍可通行。",
-    },
-  });
-  const id = value(await approve(p, p.handoff)).startedTaskId;
-  if (!id) throw new Error("task");
-  await p.handle(id);
-  expect(
-    value(await p.service.getIdeationTask(p.actor, { taskId: id })).status,
-  ).toBe("FAILED");
-  expect(await p.fs.exists(path)).toBe(false);
-  expect(
-    value(
-      await p.service.listPreviews(p.actor, {
-        sessionId: p.session.id,
-        status: "pending",
-      }),
-    ).items,
-  ).toEqual([]);
-}, 30000);
+])(
+  "model-controlled new path %s cannot bypass reserved paths or original-wording isolation",
+  async (path) => {
+    const p = await setup("xiangmu-zhiliyuan", {
+      newFile: {
+        resource_id: "fresh-world",
+        path,
+        type: "world",
+        content: "两城之间的道路仍可通行。",
+      },
+    });
+    const id = value(await approve(p, p.handoff)).startedTaskId;
+    if (!id) throw new Error("task");
+    await p.handle(id);
+    expect(
+      value(await p.service.getIdeationTask(p.actor, { taskId: id })).status,
+    ).toBe("FAILED");
+    expect(await p.fs.exists(path)).toBe(false);
+    expect(
+      value(
+        await p.service.listPreviews(p.actor, {
+          sessionId: p.session.id,
+          status: "pending",
+        }),
+      ).items,
+    ).toEqual([]);
+  },
+  30000,
+);
 
-it.each([
-  "role_response",
-  "role_completed",
-])("downstream SIGKILL at %s never reruns a model or repeats usage/preview persistence", async (boundary) => {
-  const p = await setup("gushi-gousishi");
-  const id = value(await approve(p, p.handoff)).startedTaskId;
-  if (!id) throw new Error("task");
-  const count = p.requests.length;
-  await killIdeationAt(
-    p.db,
-    p.actor.projectId,
-    {
-      kind: "ideation",
-      projectId: p.actor.projectId,
-      ownerId: p.actor.userId,
-      runId: id,
-    },
-    boundary,
-    inject("databaseUrl"),
-    p.worker.queue,
-  );
-  await p.handle(id);
-  await p.handle(id);
-  expect(p.requests.length).toBe(count);
-  expect(
-    value(await p.service.getIdeationTask(p.actor, { taskId: id })).status,
-  ).toBe(
-    boundary === "role_response" ? "INTERRUPTED" : "AWAITING_PREVIEW_APPROVAL",
-  );
-  expect(
-    (
-      await p.db.pool.query(
-        "SELECT 1 FROM ideation_previews WHERE task_id=$1",
-        [id],
-      )
-    ).rowCount,
-  ).toBe(boundary === "role_response" ? 0 : 1);
-  expect(
-    (
-      await p.db.pool.query(
-        "SELECT 1 FROM credit_ledger l JOIN role_runs r ON r.id::text=l.ref_id WHERE r.run_id=$1 AND l.reason='role_usage'",
-        [id],
-      )
-    ).rowCount,
-  ).toBe(boundary === "role_response" ? 0 : 1);
-}, 30000);
+it.each(["role_response", "role_completed"])(
+  "downstream SIGKILL at %s never reruns a model or repeats usage/preview persistence",
+  async (boundary) => {
+    const p = await setup("gushi-gousishi");
+    const id = value(await approve(p, p.handoff)).startedTaskId;
+    if (!id) throw new Error("task");
+    const count = p.requests.length;
+    await killIdeationAt(
+      p.db,
+      p.actor.projectId,
+      {
+        kind: "ideation",
+        projectId: p.actor.projectId,
+        ownerId: p.actor.userId,
+        runId: id,
+      },
+      boundary,
+      inject("databaseUrl"),
+      p.worker.queue,
+    );
+    await p.handle(id);
+    await p.handle(id);
+    expect(p.requests.length).toBe(count);
+    expect(
+      value(await p.service.getIdeationTask(p.actor, { taskId: id })).status,
+    ).toBe(
+      boundary === "role_response"
+        ? "INTERRUPTED"
+        : "AWAITING_PREVIEW_APPROVAL",
+    );
+    expect(
+      (
+        await p.db.pool.query(
+          "SELECT 1 FROM ideation_previews WHERE task_id=$1",
+          [id],
+        )
+      ).rowCount,
+    ).toBe(boundary === "role_response" ? 0 : 1);
+    expect(
+      (
+        await p.db.pool.query(
+          "SELECT 1 FROM credit_ledger l JOIN role_runs r ON r.id::text=l.ref_id WHERE r.run_id=$1 AND l.reason='role_usage'",
+          [id],
+        )
+      ).rowCount,
+    ).toBe(boundary === "role_response" ? 0 : 1);
+  },
+  30000,
+);
 
 it("file sections remain preview-only until approval; file, registry, activation evidence, audit and decision commit atomically and only once", async () => {
   const p = await setup("xiangmu-zhiliyuan", { patch: true });

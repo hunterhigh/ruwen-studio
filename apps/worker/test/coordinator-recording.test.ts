@@ -198,31 +198,33 @@ it("concurrent projects sharing a recorder keep their source readers isolated", 
   }
 }, 30000);
 
-it.each([
-  "record",
-  "replay",
-] as const)("worker refuses an unsafe %s runtime before provider or role intent", async (mode) => {
-  const fake = createFauxRuntime();
-  let calls = 0;
-  fake.models.streamSimple = (() => {
-    calls++;
-    throw new Error("provider must not run");
-  }) as typeof fake.models.streamSimple;
-  const p = await setup(
-    { ...fake, mode },
-    "仅保存在数据库的安全绑定测试原话甲乙丙丁戊己庚辛",
-  );
-  await p.handle();
-  const task = value(
-    await p.producer.getIdeationTask(p.actor, { taskId: p.accepted.turnId }),
-  );
-  expect(task.error?.code).toBe("PRECONDITION_FAILED");
-  expect(calls).toBe(0);
-  expect(
-    (
-      await p.service.db.pool.query("SELECT 1 FROM role_runs WHERE run_id=$1", [
-        p.accepted.turnId,
-      ])
-    ).rowCount,
-  ).toBe(0);
-}, 30000);
+it.each(["record", "replay"] as const)(
+  "worker refuses an unsafe %s runtime before provider or role intent",
+  async (mode) => {
+    const fake = createFauxRuntime();
+    let calls = 0;
+    fake.models.streamSimple = (() => {
+      calls++;
+      throw new Error("provider must not run");
+    }) as typeof fake.models.streamSimple;
+    const p = await setup(
+      { ...fake, mode },
+      "仅保存在数据库的安全绑定测试原话甲乙丙丁戊己庚辛",
+    );
+    await p.handle();
+    const task = value(
+      await p.producer.getIdeationTask(p.actor, { taskId: p.accepted.turnId }),
+    );
+    expect(task.error?.code).toBe("PRECONDITION_FAILED");
+    expect(calls).toBe(0);
+    expect(
+      (
+        await p.service.db.pool.query(
+          "SELECT 1 FROM role_runs WHERE run_id=$1",
+          [p.accepted.turnId],
+        )
+      ).rowCount,
+    ).toBe(0);
+  },
+  30000,
+);

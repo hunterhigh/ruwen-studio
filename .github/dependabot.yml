@@ -32,14 +32,6 @@ updates:
             "version-update:semver-minor",
             "version-update:semver-patch",
           ]
-      # 由人工单独适配，见 D5
-      - dependency-name: "@biomejs/biome"
-        update-types:
-          [
-            "version-update:semver-major",
-            "version-update:semver-minor",
-            "version-update:semver-patch",
-          ]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

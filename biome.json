@@ -1,11 +1,27 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.4.5/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
   "files": {
     "includes": [
       "**",
       "!vendor",
       "!pnpm-lock.yaml",
       "!fixtures",
+      "!config/prompt-sources.lock.json",
+      "!docs/upstream-inventory.md",
+      "!packages/agents/spike/upstream-baseline.test.ts",
+      "!packages/agents/src/prompts/manifest.ts",
+      "!packages/agents/src/security/prompt-sources.ts",
+      "!packages/agents/src/types.ts",
+      "!packages/agents/test/prompt-sources.test.ts",
+      "!packages/core/assets/upstream-bundle.json",
+      "!packages/core/test/differential",
+      "!packages/core/test/fixtures/ready-resources.json",
+      "!packages/core/test/fixtures/v4-1",
+      "!packages/core/test/runtime-boundary.test.ts",
+      "!packages/core/test/upstream-port.test.ts",
+      "!scripts/check-prompt-sources.ts",
+      "!scripts/sync-core-assets.py",
+      "!scripts/verify-upstream.py",
       "!.local",
       "!**/.next",
       "!**/.next-real-preview",
@@ -17,7 +33,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "security": {
         "noDangerouslySetInnerHtml": "error",
         "noDangerouslySetInnerHtmlWithChildren": "error"

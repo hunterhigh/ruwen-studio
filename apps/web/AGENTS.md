@@ -20,3 +20,5 @@
 块 0 仅交付规则与 `docs/reports/frontend-redesign/00-inventory.md`，不写功能代码。旧界面的文案、确认框与视觉替换按后续各块实施，不在块 0 提前整改。
 
 执行任何块之前，先读 FRONTEND-REDESIGN.md 末尾的勘误；勘误与块正文冲突时，以勘误为准。
+
+前端改版（块 0–11d）已于 2026-11-30 完成，总报告见 docs/reports/frontend-redesign/11.md。以上规则继续适用于之后的前端改动；'一个块一个分支一个 PR'改为'一个任务一个分支一个 PR'。

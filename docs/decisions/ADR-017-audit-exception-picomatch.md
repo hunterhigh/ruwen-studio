@@ -1,6 +1,16 @@
 # ADR-017：picomatch 单条审计例外
 
-状态：接受（2026-11-18，人类明确批准块 0.3 的条件性例外路径）。到期日：**2026-12-18**。
+状态：已撤销（2026-11-30）。
+
+## 撤销记录
+
+GitHub 于 2026-11-18 撤回 [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)。删除该条审计例外后，执行 `pnpm audit --prod --audit-level high`，输出 `No known vulnerabilities found`，退出码为 0。执行 `pnpm audit --prod --audit-level high --json`，输出包含 `"advisories": {}`、`"high": 0` 和 `"critical": 0`。依赖版本及锁文件保持原样。
+
+`pnpm --filter web why vitest --prod` 显示 `web → better-auth@1.7.18 → vitest@4.1.12`。根项目在 `devDependencies` 声明 Vitest。pnpm 使用它满足 Better Auth 的可选对等依赖，并把解析结果写入生产依赖图。`pnpm view better-auth@1.7.28 peerDependencies.vitest peerDependenciesMeta.vitest dependencies.vitest --json` 仍显示 Vitest 是可选对等依赖，普通依赖项中没有 Vitest。
+
+## 原决定（2026-11-18）
+
+人类批准块 0.3 的条件性例外，原到期日为 2026-12-18。
 
 ## 背景与决定
 

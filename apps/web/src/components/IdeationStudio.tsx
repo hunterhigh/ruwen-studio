@@ -85,7 +85,8 @@ function writeQuery(fields: Record<string, string | null>) {
     if (value === null) url.searchParams.delete(name);
     else url.searchParams.set(name, value);
   }
-  window.history.replaceState(window.history.state, "", url);
+  // Let Next.js retain the new query when it refreshes the route.
+  window.history.replaceState(null, "", url);
 }
 
 export function IdeationErrorNotice({

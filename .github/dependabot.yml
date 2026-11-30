@@ -10,6 +10,16 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # 计划 D1 固定 1.5.0，随 P3 真实模型验证成组升级
+      - dependency-name: "@earendil-works/pi-agent-core"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "@earendil-works/pi-ai"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "@earendil-works/pi-schema"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # 由人工单独适配，见 D5
+      - dependency-name: "@biomejs/biome"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

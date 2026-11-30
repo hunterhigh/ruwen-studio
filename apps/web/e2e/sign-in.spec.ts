@@ -84,11 +84,18 @@ test("sign-in sends through the preview inbox and preserves the pen name and inv
   await expect(address).toBeFocused();
   await expect(name).toHaveValue("北窗来信");
   await expect(invitation).toHaveValue("RUWEN-PREVIEW");
-  await address.fill(`other-${email}`);
+  const changedEmail = `other-${email}`;
+  await address.fill(changedEmail);
   await submit.click();
-  await expect(page.getByRole("status")).toContainText(`other-${email}`);
+  await expect(page.getByRole("status")).toContainText(changedEmail);
   await mailbox.click();
   await expect(page).toHaveURL(/\/projects$/);
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/projects$/);
+  const session = await page.request.get("/api/session");
+  await expect(session).toBeOK();
+  expect(await session.json()).toMatchObject({ user: { email: changedEmail } });
 });
 
 test("sign-in shows a generic or timed rate-limit hint beside the send action", async ({

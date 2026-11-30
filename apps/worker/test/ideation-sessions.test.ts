@@ -176,60 +176,64 @@ it.each([
   "INSUFFICIENT_CREDITS",
   "ACCOUNT_FROZEN",
   "BILLING_DISABLED",
-] as RunStartErrorCode[])("ownership precedes %s; rejected starts leave no message, task, outbox, reservation or charge", async (code) => {
-  const p = await fixture();
-  try {
-    let guards = 0;
-    const service = createIdeationService(p.service.db, {
-        modelMode: "faux",
-        beforeRun: async () => {
-          guards++;
-          return code;
-        },
-      }),
-      actor = actorFor(p),
-      s = await session(service, actor);
-    const request = {
-      sessionId: s.id,
-      clientRequestId: randomUUID() as never,
-      expectedSessionRevision: 0,
-      content: "不应受理",
-    };
-    expect(
-      await service.sendIdeationMessage(
-        { ...actor, userId: randomUUID() as never },
-        request,
-      ),
-    ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
-    expect(guards).toBe(0);
-    expect(await service.sendIdeationMessage(actor, request)).toMatchObject({
-      ok: false,
-      error: { code },
-    });
-    expect(guards).toBe(1);
-    for (const table of [
-      "pipeline_runs",
-      "ideation_messages",
-      "ideation_tasks",
-      "ideation_events",
-      "credit_ledger",
-    ]) {
-      const query =
-        table === "credit_ledger"
-          ? "SELECT 1 FROM credit_ledger WHERE user_id=$1 AND reason<>'signup'"
-          : `SELECT 1 FROM ${table} WHERE project_id=$1`;
+] as RunStartErrorCode[])(
+  "ownership precedes %s; rejected starts leave no message, task, outbox, reservation or charge",
+  async (code) => {
+    const p = await fixture();
+    try {
+      let guards = 0;
+      const service = createIdeationService(p.service.db, {
+          modelMode: "faux",
+          beforeRun: async () => {
+            guards++;
+            return code;
+          },
+        }),
+        actor = actorFor(p),
+        s = await session(service, actor);
+      const request = {
+        sessionId: s.id,
+        clientRequestId: randomUUID() as never,
+        expectedSessionRevision: 0,
+        content: "不应受理",
+      };
       expect(
-        (
-          await p.service.db.pool.query(query, [
-            table === "credit_ledger" ? actor.userId : actor.projectId,
-          ])
-        ).rowCount,
-      ).toBe(0);
+        await service.sendIdeationMessage(
+          { ...actor, userId: randomUUID() as never },
+          request,
+        ),
+      ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+      expect(guards).toBe(0);
+      expect(await service.sendIdeationMessage(actor, request)).toMatchObject({
+        ok: false,
+        error: { code },
+      });
+      expect(guards).toBe(1);
+      for (const table of [
+        "pipeline_runs",
+        "ideation_messages",
+        "ideation_tasks",
+        "ideation_events",
+        "credit_ledger",
+      ]) {
+        const query =
+          table === "credit_ledger"
+            ? "SELECT 1 FROM credit_ledger WHERE user_id=$1 AND reason<>'signup'"
+            : `SELECT 1 FROM ${table} WHERE project_id=$1`;
+        expect(
+          (
+            await p.service.db.pool.query(query, [
+              table === "credit_ledger" ? actor.userId : actor.projectId,
+            ])
+          ).rowCount,
+        ).toBe(0);
+      }
+    } finally {
+      await p.service.stop();
     }
-  } finally {
-    await p.service.stop();
-  }
-}, 30000);
+  },
+  30000,
+);
 
 it("every session/task/event service checks foreign owners, mixed projects, invalid IDs, empty pages and idempotent branches", async () => {
   const p = await fixture(),
@@ -389,77 +393,81 @@ it.each([
   "INSUFFICIENT_CREDITS",
   "ACCOUNT_FROZEN",
   "BILLING_DISABLED",
-] as const)("main billing integration enforces %s after ownership with no accepted turn or new charge", async (code) => {
-  const p = await fixture();
-  try {
-    const actor = actorFor(p),
-      service = createIdeationService(p.service.db, {
-        modelMode: code === "BILLING_DISABLED" ? "real" : "faux",
-      }),
-      s = await session(service, actor);
-    if (code === "INSUFFICIENT_CREDITS")
-      await p.service.db.pool.query(
-        "INSERT INTO credit_ledger(user_id,bank,delta_credits,reason,ref_type,ref_id) VALUES($1,'sandbox',-(SELECT coalesce(sum(delta_credits),0) FROM credit_ledger WHERE user_id=$1 AND bank='sandbox'),'test_fixture','user',$2)",
-        [actor.userId, actor.userId],
-      );
-    if (code === "ACCOUNT_FROZEN")
-      await p.service.db.pool.query(
-        "UPDATE billing_accounts SET frozen_at=now() WHERE user_id=$1",
+] as const)(
+  "main billing integration enforces %s after ownership with no accepted turn or new charge",
+  async (code) => {
+    const p = await fixture();
+    try {
+      const actor = actorFor(p),
+        service = createIdeationService(p.service.db, {
+          modelMode: code === "BILLING_DISABLED" ? "real" : "faux",
+        }),
+        s = await session(service, actor);
+      if (code === "INSUFFICIENT_CREDITS")
+        await p.service.db.pool.query(
+          "INSERT INTO credit_ledger(user_id,bank,delta_credits,reason,ref_type,ref_id) VALUES($1,'sandbox',-(SELECT coalesce(sum(delta_credits),0) FROM credit_ledger WHERE user_id=$1 AND bank='sandbox'),'test_fixture','user',$2)",
+          [actor.userId, actor.userId],
+        );
+      if (code === "ACCOUNT_FROZEN")
+        await p.service.db.pool.query(
+          "UPDATE billing_accounts SET frozen_at=now() WHERE user_id=$1",
+          [actor.userId],
+        );
+      if (code === "BILLING_DISABLED")
+        await p.service.db.pool.query(
+          "INSERT INTO subscriptions(user_id,provider,external_id,plan,status) VALUES($1,'mock',$2,'test-paid','active')",
+          [actor.userId, randomUUID()],
+        );
+      const request = {
+        sessionId: s.id,
+        clientRequestId: randomUUID() as never,
+        expectedSessionRevision: 0,
+        content: "前置检查拒绝时不能受理",
+      };
+      expect(
+        await service.sendIdeationMessage(
+          { ...actor, userId: randomUUID() as never },
+          request,
+        ),
+      ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+      const before = await p.service.db.pool.query(
+        "SELECT count(*)::text count FROM credit_ledger WHERE user_id=$1",
         [actor.userId],
       );
-    if (code === "BILLING_DISABLED")
-      await p.service.db.pool.query(
-        "INSERT INTO subscriptions(user_id,provider,external_id,plan,status) VALUES($1,'mock',$2,'test-paid','active')",
-        [actor.userId, randomUUID()],
-      );
-    const request = {
-      sessionId: s.id,
-      clientRequestId: randomUUID() as never,
-      expectedSessionRevision: 0,
-      content: "前置检查拒绝时不能受理",
-    };
-    expect(
-      await service.sendIdeationMessage(
-        { ...actor, userId: randomUUID() as never },
-        request,
-      ),
-    ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
-    const before = await p.service.db.pool.query(
-      "SELECT count(*)::text count FROM credit_ledger WHERE user_id=$1",
-      [actor.userId],
-    );
-    expect(await service.sendIdeationMessage(actor, request)).toMatchObject({
-      ok: false,
-      error: { code },
-    });
-    expect(
-      (
-        await p.service.db.pool.query(
-          "SELECT 1 FROM pipeline_runs WHERE project_id=$1",
-          [actor.projectId],
-        )
-      ).rowCount,
-    ).toBe(0);
-    expect(
-      (
-        await p.service.db.pool.query(
-          "SELECT 1 FROM credit_reservations WHERE user_id=$1",
-          [actor.userId],
-        )
-      ).rowCount,
-    ).toBe(0);
-    expect(
-      (
-        await p.service.db.pool.query(
-          "SELECT count(*)::text count FROM credit_ledger WHERE user_id=$1",
-          [actor.userId],
-        )
-      ).rows,
-    ).toEqual(before.rows);
-  } finally {
-    await p.service.stop();
-  }
-}, 30000);
+      expect(await service.sendIdeationMessage(actor, request)).toMatchObject({
+        ok: false,
+        error: { code },
+      });
+      expect(
+        (
+          await p.service.db.pool.query(
+            "SELECT 1 FROM pipeline_runs WHERE project_id=$1",
+            [actor.projectId],
+          )
+        ).rowCount,
+      ).toBe(0);
+      expect(
+        (
+          await p.service.db.pool.query(
+            "SELECT 1 FROM credit_reservations WHERE user_id=$1",
+            [actor.userId],
+          )
+        ).rowCount,
+      ).toBe(0);
+      expect(
+        (
+          await p.service.db.pool.query(
+            "SELECT count(*)::text count FROM credit_ledger WHERE user_id=$1",
+            [actor.userId],
+          )
+        ).rows,
+      ).toEqual(before.rows);
+    } finally {
+      await p.service.stop();
+    }
+  },
+  30000,
+);
 
 it("serializes distinct sends and a concurrent close; accepted tasks survive closure and rejected sends leave no artifacts", async () => {
   const p = await fixture();

@@ -106,7 +106,8 @@ describe("readiness messages", () => {
     "Narrative projection is stale",
     "Cannot register a generation field",
   ])("recognizes %s as a compilation issue", (error) =>
-    expect(explainReadiness(error)?.destination).toBe("compile"));
+    expect(explainReadiness(error)?.destination).toBe("compile"),
+  );
 
   it("leaves other diagnostics for the original-text fold", () => {
     expect(explainReadiness("未识别检查信息")).toBeUndefined();

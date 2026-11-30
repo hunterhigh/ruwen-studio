@@ -4,18 +4,18 @@
 
 ## §3.3 第4条：CSP与响应头
 
-| 设计要求 | 实际实现 | 验证 |
-|---|---|---|
-| default-src 'self' | 相同 | security.test逐条断言；production浏览器 |
-| img-src 'self' data: | 采用更严格的img-src 'self'；渲染组件不加载任何用户/模型图片 | [ADR-009](../decisions/ADR-009-web-security-boundary.md)；恶意Markdown/ZIP无图片请求 |
-| connect-src 'self' | 生产相同；开发仅增加localhost/127.0.0.1的wss热更新 | 生产CSP测试 |
-| frame-ancestors 'none' | 相同，并有X-Frame-Options DENY | security.test |
-| base-uri 'none' | 相同 | security.test |
-| form-action 'self' | 相同 | security.test |
-| 脚本nonce | 逐请求随机nonce，传入Next SSR；生产无unsafe-inline/unsafe-eval | production浏览器实际页面脚本运行且无CSP违规 |
-| HSTS | max-age=31536000; includeSubDomains | 单元及实际HTTPS响应 |
-| X-Content-Type-Options | nosniff | security.test |
-| Referrer-Policy | strict-origin-when-cross-origin | security.test及浏览器响应 |
+| 设计要求               | 实际实现                                                       | 验证                                                                                 |
+| ---------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| default-src 'self'     | 相同                                                           | security.test逐条断言；production浏览器                                              |
+| img-src 'self' data:   | 采用更严格的img-src 'self'；渲染组件不加载任何用户/模型图片    | [ADR-009](../decisions/ADR-009-web-security-boundary.md)；恶意Markdown/ZIP无图片请求 |
+| connect-src 'self'     | 生产相同；开发仅增加localhost/127.0.0.1的wss热更新             | 生产CSP测试                                                                          |
+| frame-ancestors 'none' | 相同，并有X-Frame-Options DENY                                 | security.test                                                                        |
+| base-uri 'none'        | 相同                                                           | security.test                                                                        |
+| form-action 'self'     | 相同                                                           | security.test                                                                        |
+| 脚本nonce              | 逐请求随机nonce，传入Next SSR；生产无unsafe-inline/unsafe-eval | production浏览器实际页面脚本运行且无CSP违规                                          |
+| HSTS                   | max-age=31536000; includeSubDomains                            | 单元及实际HTTPS响应                                                                  |
+| X-Content-Type-Options | nosniff                                                        | security.test                                                                        |
+| Referrer-Policy        | strict-origin-when-cross-origin                                | security.test及浏览器响应                                                            |
 
 另外保留style/font同源、object-src none、权限与COOP/CORP保护；未为调试UI放宽生产CSP。
 

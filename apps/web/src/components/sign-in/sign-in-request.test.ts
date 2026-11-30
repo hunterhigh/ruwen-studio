@@ -53,9 +53,12 @@ describe("login response copy", () => {
       "submit",
       "暂时发不出登录邮件。请稍后再试。",
     ],
-  ])("maps HTTP %s and %s to a nearby user-facing error", (status, error, at, text) => {
-    expect(loginProblem(status, { error })).toEqual({ at, text });
-  });
+  ])(
+    "maps HTTP %s and %s to a nearby user-facing error",
+    (status, error, at, text) => {
+      expect(loginProblem(status, { error })).toEqual({ at, text });
+    },
+  );
 
   it("shows a generic rate-limit hint when the server provides no usable wait", () => {
     expect(loginProblem(429, { error: "登录请求过多，请稍后再试。" })).toEqual(

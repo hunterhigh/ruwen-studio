@@ -337,136 +337,139 @@ it("coordinator hourly cap is per session, rolls back refused acceptance, record
   ).toBe(202);
 }, 30000);
 
-it.each([
-  "resource_file",
-  "current_chapter",
-] as const)("v1.2 HTTP %s is user-only, guarded, free of model admission, persisted and independently approved with a nullable task", async (kind) => {
-  const p = await setup(),
-    db = p.service.db;
-  const path = `/messages/${p.own.ids.messageId}/verbatim-previews`;
-  const resource = (await registry.readRegistry(p.fs)).resources.find(
-    (r) => r.type === "world" && r.status === "active",
-  );
-  if (!resource) throw new Error("Missing world resource");
-  const beforeText = await p.fs.readText(resource.path);
-  const counts = async () =>
-    (
-      await db.pool.query(
-        "SELECT (SELECT count(*) FROM pipeline_runs WHERE project_id=$1)::int runs,(SELECT count(*) FROM role_runs r JOIN pipeline_runs p ON p.id=r.run_id WHERE p.project_id=$1)::int roles,(SELECT count(*) FROM credit_reservations WHERE user_id=$2)::int reservations,(SELECT count(*) FROM credit_ledger WHERE user_id=$2)::int ledger",
-        [p.fs.projectId, p.fs.ownerId],
+it.each(["resource_file", "current_chapter"] as const)(
+  "v1.2 HTTP %s is user-only, guarded, free of model admission, persisted and independently approved with a nullable task",
+  async (kind) => {
+    const p = await setup(),
+      db = p.service.db;
+    const path = `/messages/${p.own.ids.messageId}/verbatim-previews`;
+    const resource = (await registry.readRegistry(p.fs)).resources.find(
+      (r) => r.type === "world" && r.status === "active",
+    );
+    if (!resource) throw new Error("Missing world resource");
+    const beforeText = await p.fs.readText(resource.path);
+    const counts = async () =>
+      (
+        await db.pool.query(
+          "SELECT (SELECT count(*) FROM pipeline_runs WHERE project_id=$1)::int runs,(SELECT count(*) FROM role_runs r JOIN pipeline_runs p ON p.id=r.run_id WHERE p.project_id=$1)::int roles,(SELECT count(*) FROM credit_reservations WHERE user_id=$2)::int reservations,(SELECT count(*) FROM credit_ledger WHERE user_id=$2)::int ledger",
+          [p.fs.projectId, p.fs.ownerId],
+        )
+      ).rows[0];
+    const before = await counts();
+    const request = {
+      clientRequestId: randomUUID(),
+      start: 1,
+      end: 8,
+      target:
+        kind === "current_chapter"
+          ? { kind }
+          : { kind, resourceId: resource.id },
+    };
+    expect((await p.call(path, "POST", request, { csrf: false })).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await p.call(
+          `/messages/${p.foreign.ids.messageId}/verbatim-previews`,
+          "POST",
+          request,
+        )
+      ).status,
+    ).toBe(404);
+    const source = (
+      await db.pool.query<{ content: string }>(
+        "SELECT content FROM ideation_messages WHERE id=$1",
+        [p.own.ids.messageId],
       )
     ).rows[0];
-  const before = await counts();
-  const request = {
-    clientRequestId: randomUUID(),
-    start: 1,
-    end: 8,
-    target:
-      kind === "current_chapter" ? { kind } : { kind, resourceId: resource.id },
-  };
-  expect((await p.call(path, "POST", request, { csrf: false })).status).toBe(
-    403,
-  );
-  expect(
-    (
-      await p.call(
-        `/messages/${p.foreign.ids.messageId}/verbatim-previews`,
-        "POST",
-        request,
-      )
-    ).status,
-  ).toBe(404);
-  const source = (
-    await db.pool.query<{ content: string }>(
-      "SELECT content FROM ideation_messages WHERE id=$1",
-      [p.own.ids.messageId],
-    )
-  ).rows[0];
-  if (!source) throw new Error("Missing source");
-  const literal = Array.from(source.content).slice(1, 8).join("");
-  const created = await p.call(path, "POST", request);
-  expect(created.status).toBe(201);
-  const preview = (await created.json()).value;
-  expect(preview).toMatchObject({
-    kind: "verbatim",
-    taskId: null,
-    origin: "user_explicit",
-    text: literal,
-    characterCount: 7,
-  });
-  expect((await (await p.call(path, "POST", request)).json()).value.id).toBe(
-    preview.id,
-  );
-  expect(await p.fs.readText(resource.path)).toBe(beforeText);
-  expect(await counts()).toEqual(before);
-  expect(
-    (await (await p.call(`/previews/${preview.id}`)).json()).value.taskId,
-  ).toBeNull();
-  expect(
-    (await (await p.call(`/sessions/${p.own.ids.sessionId}/previews`)).json())
-      .value.items,
-  ).toContainEqual(
-    expect.objectContaining({ id: preview.id, kind: "verbatim" }),
-  );
-  const approval = {
-    clientRequestId: randomUUID(),
-    expectedSha256: preview.sha256,
-    confirmed: true,
-  };
-  expect(
-    (
-      await p.call(`/previews/${preview.id}/approve`, "POST", approval, {
-        csrf: false,
-      })
-    ).status,
-  ).toBe(403);
-  const approved = await p.call(
-    `/previews/${preview.id}/approve`,
-    "POST",
-    approval,
-  );
-  expect(approved.status).toBe(200);
-  const receipt = (await approved.json()).value;
-  expect(receipt.startedTaskId).toBeNull();
-  expect(
-    (await (await p.call(`/decisions/${receipt.id}`)).json()).value.previewId,
-  ).toBe(preview.id);
-  if (kind === "resource_file")
-    expect(await p.fs.readText(resource.path)).toBe(
-      beforeText + preview.target.separator + literal,
+    if (!source) throw new Error("Missing source");
+    const literal = Array.from(source.content).slice(1, 8).join("");
+    const created = await p.call(path, "POST", request);
+    expect(created.status).toBe(201);
+    const preview = (await created.json()).value;
+    expect(preview).toMatchObject({
+      kind: "verbatim",
+      taskId: null,
+      origin: "user_explicit",
+      text: literal,
+      characterCount: 7,
+    });
+    expect((await (await p.call(path, "POST", request)).json()).value.id).toBe(
+      preview.id,
     );
-  else {
-    expect(await p.fs.readText(preview.target.file.path)).toBe(literal);
+    expect(await p.fs.readText(resource.path)).toBe(beforeText);
+    expect(await counts()).toEqual(before);
     expect(
-      JSON.parse(await p.fs.readText(preview.target.manifest.path))
-        .user_authored_text,
-    ).toEqual({ path: preview.target.file.path, confirmed_verbatim: true });
-  }
-  expect(await counts()).toEqual(before);
-  const events = (
-    await db.pool.query<{
-      id: string;
-      data: { type: string; previewId?: string };
-    }>(
-      "SELECT id::text,data FROM ideation_events WHERE project_id=$1 AND session_id=$2 AND data->>'previewId'=$3 ORDER BY id",
-      [p.fs.projectId, p.own.ids.sessionId, preview.id],
-    )
-  ).rows;
-  expect(events.some((e) => e.data.type === "preview_changed")).toBe(true);
-  const after = String(BigInt(events[0]?.id ?? "1") - 1n);
-  const stream = await p.call(
-    `/sessions/${p.own.ids.sessionId}/events?after=${after}`,
-  );
-  const reader = stream.body?.getReader();
-  if (!reader) throw new Error("Missing verbatim SSE");
-  try {
-    const frame = new TextDecoder().decode((await reader.read()).value);
-    expect(frame).toContain("event: preview_changed");
-    expect(frame).toContain(preview.id);
-  } finally {
-    await reader.cancel();
-  }
-}, 30000);
+      (await (await p.call(`/previews/${preview.id}`)).json()).value.taskId,
+    ).toBeNull();
+    expect(
+      (await (await p.call(`/sessions/${p.own.ids.sessionId}/previews`)).json())
+        .value.items,
+    ).toContainEqual(
+      expect.objectContaining({ id: preview.id, kind: "verbatim" }),
+    );
+    const approval = {
+      clientRequestId: randomUUID(),
+      expectedSha256: preview.sha256,
+      confirmed: true,
+    };
+    expect(
+      (
+        await p.call(`/previews/${preview.id}/approve`, "POST", approval, {
+          csrf: false,
+        })
+      ).status,
+    ).toBe(403);
+    const approved = await p.call(
+      `/previews/${preview.id}/approve`,
+      "POST",
+      approval,
+    );
+    expect(approved.status).toBe(200);
+    const receipt = (await approved.json()).value;
+    expect(receipt.startedTaskId).toBeNull();
+    expect(
+      (await (await p.call(`/decisions/${receipt.id}`)).json()).value.previewId,
+    ).toBe(preview.id);
+    if (kind === "resource_file")
+      expect(await p.fs.readText(resource.path)).toBe(
+        beforeText + preview.target.separator + literal,
+      );
+    else {
+      expect(await p.fs.readText(preview.target.file.path)).toBe(literal);
+      expect(
+        JSON.parse(await p.fs.readText(preview.target.manifest.path))
+          .user_authored_text,
+      ).toEqual({ path: preview.target.file.path, confirmed_verbatim: true });
+    }
+    expect(await counts()).toEqual(before);
+    const events = (
+      await db.pool.query<{
+        id: string;
+        data: { type: string; previewId?: string };
+      }>(
+        "SELECT id::text,data FROM ideation_events WHERE project_id=$1 AND session_id=$2 AND data->>'previewId'=$3 ORDER BY id",
+        [p.fs.projectId, p.own.ids.sessionId, preview.id],
+      )
+    ).rows;
+    expect(events.some((e) => e.data.type === "preview_changed")).toBe(true);
+    const after = String(BigInt(events[0]?.id ?? "1") - 1n);
+    const stream = await p.call(
+      `/sessions/${p.own.ids.sessionId}/events?after=${after}`,
+    );
+    const reader = stream.body?.getReader();
+    if (!reader) throw new Error("Missing verbatim SSE");
+    try {
+      const frame = new TextDecoder().decode((await reader.read()).value);
+      expect(frame).toContain("event: preview_changed");
+      expect(frame).toContain(preview.id);
+    } finally {
+      await reader.cancel();
+    }
+  },
+  30000,
+);
 
 it("v1.2 resolves body target ownership before selection errors and rejects assistant sources; unknown targets create no preview", async () => {
   const p = await setup();
@@ -522,85 +525,86 @@ it("v1.2 resolves body target ownership before selection errors and rejects assi
   ).toEqual(before);
 }, 30000);
 
-it.each([
-  "session_revoked",
-  "ownership_removed",
-] as const)("SSE replays exclusive Last-Event-ID in order (delta/reset/delta) and stops after %s", async (kind) => {
-  const p = await setup(),
-    db = p.service.db;
-  const event = async (data: unknown) =>
-    (
-      await db.pool.query<{ id: string }>(
-        "INSERT INTO ideation_events(project_id,session_id,run_id,data) VALUES($1,$2,$3,$4) RETURNING id::text",
-        [
-          p.fs.projectId,
-          p.own.ids.sessionId,
-          p.own.ids.taskId,
-          JSON.stringify(data),
-        ],
-      )
-    ).rows[0]?.id ?? "0";
-  const old = await event({
-    type: "delta",
-    role: "chuangyi-xietiaoyuan",
-    text: "OLD_SAFE_PREFIX",
-  });
-  const reset = await event({
-    type: "reset",
-    role: "chuangyi-xietiaoyuan",
-    reason: "format_correction",
-  });
-  const next = await event({
-    type: "delta",
-    role: "chuangyi-xietiaoyuan",
-    text: "NEW_SAFE\n原始分行",
-  });
-  await db.pool.query(
-    "INSERT INTO ideation_events(project_id,session_id,run_id,data) VALUES($1,$2,$3,$4)",
-    [
-      p.otherProject,
-      p.foreign.ids.sessionId,
-      p.foreign.ids.taskId,
-      JSON.stringify({
-        type: "delta",
-        role: "chuangyi-xietiaoyuan",
-        text: "FOREIGN_SENTINEL",
-      }),
-    ],
-  );
-  const response = await p.call(
-    `/sessions/${p.own.ids.sessionId}/events?after=${next}`,
-    "GET",
-    undefined,
-    { headers: { "last-event-id": old } },
-  );
-  expect(response.status).toBe(200);
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Missing SSE");
-  try {
-    const first = new TextDecoder().decode((await reader.read()).value);
-    expect(first).toContain(`id: ${reset}\n`);
-    expect(first).toContain("event: reset");
-    const second = new TextDecoder().decode((await reader.read()).value);
-    expect(second).toContain(`id: ${next}\n`);
-    expect(second).toContain("NEW_SAFE\\n原始分行");
-    expect(first + second).not.toContain("FOREIGN_SENTINEL");
-    await event({
+it.each(["session_revoked", "ownership_removed"] as const)(
+  "SSE replays exclusive Last-Event-ID in order (delta/reset/delta) and stops after %s",
+  async (kind) => {
+    const p = await setup(),
+      db = p.service.db;
+    const event = async (data: unknown) =>
+      (
+        await db.pool.query<{ id: string }>(
+          "INSERT INTO ideation_events(project_id,session_id,run_id,data) VALUES($1,$2,$3,$4) RETURNING id::text",
+          [
+            p.fs.projectId,
+            p.own.ids.sessionId,
+            p.own.ids.taskId,
+            JSON.stringify(data),
+          ],
+        )
+      ).rows[0]?.id ?? "0";
+    const old = await event({
       type: "delta",
       role: "chuangyi-xietiaoyuan",
-      text: "AFTER_REVOCATION_SENTINEL",
+      text: "OLD_SAFE_PREFIX",
     });
-    if (kind === "session_revoked")
-      await db.pool.query("DELETE FROM auth_sessions WHERE user_id=$1", [
-        p.fs.ownerId,
-      ]);
-    else
-      await db.pool.query("UPDATE projects SET owner_id=$2 WHERE id=$1", [
-        p.fs.projectId,
-        p.otherUser,
-      ]);
-    expect((await reader.read()).done).toBe(true);
-  } finally {
-    await reader.cancel();
-  }
-}, 30000);
+    const reset = await event({
+      type: "reset",
+      role: "chuangyi-xietiaoyuan",
+      reason: "format_correction",
+    });
+    const next = await event({
+      type: "delta",
+      role: "chuangyi-xietiaoyuan",
+      text: "NEW_SAFE\n原始分行",
+    });
+    await db.pool.query(
+      "INSERT INTO ideation_events(project_id,session_id,run_id,data) VALUES($1,$2,$3,$4)",
+      [
+        p.otherProject,
+        p.foreign.ids.sessionId,
+        p.foreign.ids.taskId,
+        JSON.stringify({
+          type: "delta",
+          role: "chuangyi-xietiaoyuan",
+          text: "FOREIGN_SENTINEL",
+        }),
+      ],
+    );
+    const response = await p.call(
+      `/sessions/${p.own.ids.sessionId}/events?after=${next}`,
+      "GET",
+      undefined,
+      { headers: { "last-event-id": old } },
+    );
+    expect(response.status).toBe(200);
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("Missing SSE");
+    try {
+      const first = new TextDecoder().decode((await reader.read()).value);
+      expect(first).toContain(`id: ${reset}\n`);
+      expect(first).toContain("event: reset");
+      const second = new TextDecoder().decode((await reader.read()).value);
+      expect(second).toContain(`id: ${next}\n`);
+      expect(second).toContain("NEW_SAFE\\n原始分行");
+      expect(first + second).not.toContain("FOREIGN_SENTINEL");
+      await event({
+        type: "delta",
+        role: "chuangyi-xietiaoyuan",
+        text: "AFTER_REVOCATION_SENTINEL",
+      });
+      if (kind === "session_revoked")
+        await db.pool.query("DELETE FROM auth_sessions WHERE user_id=$1", [
+          p.fs.ownerId,
+        ]);
+      else
+        await db.pool.query("UPDATE projects SET owner_id=$2 WHERE id=$1", [
+          p.fs.projectId,
+          p.otherUser,
+        ]);
+      expect((await reader.read()).done).toBe(true);
+    } finally {
+      await reader.cancel();
+    }
+  },
+  30000,
+);

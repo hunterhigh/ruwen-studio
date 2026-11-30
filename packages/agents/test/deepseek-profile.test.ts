@@ -106,72 +106,73 @@ it("rejects an unaudited tool model and an output budget exceeding model limits"
     }),
   ).toThrow("output limit");
 });
-it.each(
-  deepseekProvider().getModels(),
-)("$id serializer returns reasoning_content with a tool result, without a provider call", (model) => {
-  const thinking = "INTERNAL_PROTOCOL_REASONING",
-    context = {
-      messages: [
-        {
-          role: "user" as const,
-          content: "Read the authorized resource.",
-          timestamp: 0,
-        },
-        {
-          role: "assistant" as const,
-          api: model.api,
-          provider: model.provider,
-          model: model.id,
-          content: [
-            {
-              type: "thinking" as const,
-              thinking,
-              thinkingSignature: "reasoning_content",
-            },
-            {
-              type: "toolCall" as const,
-              id: "call_1",
-              name: "read_resource",
-              arguments: { id: "allowed" },
-            },
-          ],
-          usage: {
-            input: 1,
-            output: 1,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 2,
-            cost: {
-              input: 0,
-              output: 0,
+it.each(deepseekProvider().getModels())(
+  "$id serializer returns reasoning_content with a tool result, without a provider call",
+  (model) => {
+    const thinking = "INTERNAL_PROTOCOL_REASONING",
+      context = {
+        messages: [
+          {
+            role: "user" as const,
+            content: "Read the authorized resource.",
+            timestamp: 0,
+          },
+          {
+            role: "assistant" as const,
+            api: model.api,
+            provider: model.provider,
+            model: model.id,
+            content: [
+              {
+                type: "thinking" as const,
+                thinking,
+                thinkingSignature: "reasoning_content",
+              },
+              {
+                type: "toolCall" as const,
+                id: "call_1",
+                name: "read_resource",
+                arguments: { id: "allowed" },
+              },
+            ],
+            usage: {
+              input: 1,
+              output: 1,
               cacheRead: 0,
               cacheWrite: 0,
-              total: 0,
+              totalTokens: 2,
+              cost: {
+                input: 0,
+                output: 0,
+                cacheRead: 0,
+                cacheWrite: 0,
+                total: 0,
+              },
             },
+            stopReason: "toolUse" as const,
+            timestamp: 0,
           },
-          stopReason: "toolUse" as const,
-          timestamp: 0,
-        },
-        {
-          role: "toolResult" as const,
-          toolCallId: "call_1",
-          toolName: "read_resource",
-          content: [{ type: "text" as const, text: "Authorized material" }],
-          isError: false,
-          timestamp: 0,
-        },
-      ],
-    };
-  // Pure SDK conversion: no HTTP, key resolution or provider dispatch.
-  const converted = convertMessages(
-    model,
-    normalizeContext(context),
-    model.compat as Parameters<typeof convertMessages>[2],
-  );
-  const assistant = converted.find(
-    (m) => m.role === "assistant",
-  ) as unknown as Record<string, unknown>;
-  expect(assistant.reasoning_content).toBe(thinking);
-  expect(assistant.tool_calls).toHaveLength(1);
-  expect(converted.at(-1)?.role).toBe("tool");
-});
+          {
+            role: "toolResult" as const,
+            toolCallId: "call_1",
+            toolName: "read_resource",
+            content: [{ type: "text" as const, text: "Authorized material" }],
+            isError: false,
+            timestamp: 0,
+          },
+        ],
+      };
+    // Pure SDK conversion: no HTTP, key resolution or provider dispatch.
+    const converted = convertMessages(
+      model,
+      normalizeContext(context),
+      model.compat as Parameters<typeof convertMessages>[2],
+    );
+    const assistant = converted.find(
+      (m) => m.role === "assistant",
+    ) as unknown as Record<string, unknown>;
+    expect(assistant.reasoning_content).toBe(thinking);
+    expect(assistant.tool_calls).toHaveLength(1);
+    expect(converted.at(-1)?.role).toBe("tool");
+  },
+);

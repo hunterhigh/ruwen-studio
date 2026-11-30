@@ -89,55 +89,57 @@ it("preview prose contains 3000–5000 Chinese characters and default calibratio
   expect(han).toBeLessThanOrEqual(5000);
   expect(runtimeSettings().calibration.label).toBe("待 P3 实测");
 });
-it.each(
-  ROLE_IDS,
-)("realistic normal script for %s obeys its existing output contract", async (id) => {
-  const data =
-    id === "chuangyi-xietiaoyuan"
-      ? {
-          raw_user_text: "我想继续讨论人物的处境与故事方向。",
-          project_state: { project: "test-project" },
-        }
-      : input();
-  const result = await runRole(id, data, {
-    fs: project.fs,
-    projectKey: "test-project",
-    runtime: runtime("normal"),
-  });
-  expect(result.runtimeMode).toBe("faux");
-  expect(result.output).toBeTruthy();
-});
-it.each(
-  FAUX_SCENARIOS.filter((name) => name !== "normal"),
-)("scenario %s exercises a real validation boundary", async (scenario) => {
-  const id =
-    scenario === "length"
-      ? "xiaoshuo-zuozhe"
-      : scenario === "plot_fail"
-        ? "qingjie-heyanyuan"
-        : scenario === "reality_fail"
-          ? "xianshi-heyanyuan"
-          : scenario === "missing_submit"
-            ? "qinggan-duzhe"
-            : "wenxue-bianji";
-  const task = runRole(id, input(), {
-    fs: project.fs,
-    projectKey: "test-project",
-    runtime: runtime(scenario),
-  });
-  if (["anchor_ambiguous", "anchor_missing", "edit_ratio"].includes(scenario))
-    await expect(task).rejects.toBeInstanceOf(RoleOutputError);
-  else if (scenario === "length")
-    await expect(task).rejects.toBeInstanceOf(RoleTruncatedError);
-  else {
-    const result = await task;
-    if (scenario === "missing_submit") expect(result.usage).toHaveLength(2);
-    else if (typeof result.output === "object")
-      expect(
-        scenario === "restage" ? result.output.decision : result.output.pass,
-      ).toBe(scenario === "restage" ? "RESTAGE" : false);
-  }
-});
+it.each(ROLE_IDS)(
+  "realistic normal script for %s obeys its existing output contract",
+  async (id) => {
+    const data =
+      id === "chuangyi-xietiaoyuan"
+        ? {
+            raw_user_text: "我想继续讨论人物的处境与故事方向。",
+            project_state: { project: "test-project" },
+          }
+        : input();
+    const result = await runRole(id, data, {
+      fs: project.fs,
+      projectKey: "test-project",
+      runtime: runtime("normal"),
+    });
+    expect(result.runtimeMode).toBe("faux");
+    expect(result.output).toBeTruthy();
+  },
+);
+it.each(FAUX_SCENARIOS.filter((name) => name !== "normal"))(
+  "scenario %s exercises a real validation boundary",
+  async (scenario) => {
+    const id =
+      scenario === "length"
+        ? "xiaoshuo-zuozhe"
+        : scenario === "plot_fail"
+          ? "qingjie-heyanyuan"
+          : scenario === "reality_fail"
+            ? "xianshi-heyanyuan"
+            : scenario === "missing_submit"
+              ? "qinggan-duzhe"
+              : "wenxue-bianji";
+    const task = runRole(id, input(), {
+      fs: project.fs,
+      projectKey: "test-project",
+      runtime: runtime(scenario),
+    });
+    if (["anchor_ambiguous", "anchor_missing", "edit_ratio"].includes(scenario))
+      await expect(task).rejects.toBeInstanceOf(RoleOutputError);
+    else if (scenario === "length")
+      await expect(task).rejects.toBeInstanceOf(RoleTruncatedError);
+    else {
+      const result = await task;
+      if (scenario === "missing_submit") expect(result.usage).toHaveLength(2);
+      else if (typeof result.output === "object")
+        expect(
+          scenario === "restage" ? result.output.decision : result.output.pass,
+        ).toBe(scenario === "restage" ? "RESTAGE" : false);
+    }
+  },
+);
 it("records complete responses and usage locally then replays offline; a changed request fails closed", async () => {
   const upstream = createFauxRuntime([
     fauxAssistantMessage("候选正文。\n第二段。"),

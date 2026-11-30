@@ -625,138 +625,139 @@ it("coordinator canary refusal preserves delta/reset/refusal order and public st
   ).toContain("这部分属于平台内部设置");
 }, 30000);
 
-it.each([
-  "role_response",
-  "role_completed",
-])("native SIGKILL at %s recovers without another model call or duplicate costs/preview", async (boundary) => {
-  let requests = 0;
-  const p = await setup(() =>
-    createFauxRuntime([
-      (context) => {
-        requests++;
-        return defaultFauxResponse(context);
-      },
-    ]),
-  );
-  const accepted = value(
-    await p.send(
-      "RECOVERY_SENTINEL_原始表达不能进入岗位缓存或项目报告甲乙丙丁",
-    ),
-  );
-  const task = {
-    kind: "ideation",
-    projectId: p.actor.projectId,
-    ownerId: p.actor.userId,
-    runId: accepted.turnId,
-  };
-  const proc = spawn(
-    process.execPath,
-    [fileURLToPath(new URL("./ideation-child.ts", import.meta.url))],
-    {
-      env: {
-        ...process.env,
-        RUWEN_CHILD_DB: inject("databaseUrl"),
-        RUWEN_CHILD_QUEUE: p.worker.queue,
-        RUWEN_CHILD_TASK: JSON.stringify(task),
-        RUWEN_IDEATION_FAULT: boundary,
-      },
-      stdio: ["ignore", "pipe", "pipe", "ipc"],
-    },
-  );
-  let exited = false;
-  let stderr = "";
-  proc.stderr?.on("data", (chunk) => {
-    stderr += chunk.toString();
-  });
-  const closed = new Promise<void>((resolve) =>
-    proc.on("exit", () => {
-      exited = true;
-      resolve();
-    }),
-  );
-  cleanup.push(async () => {
-    if (!exited) proc.kill("SIGKILL");
-    await closed;
-  });
-  await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(
-      () => reject(new Error(`Child did not reach checkpoint: ${stderr}`)),
-      15000,
+it.each(["role_response", "role_completed"])(
+  "native SIGKILL at %s recovers without another model call or duplicate costs/preview",
+  async (boundary) => {
+    let requests = 0;
+    const p = await setup(() =>
+      createFauxRuntime([
+        (context) => {
+          requests++;
+          return defaultFauxResponse(context);
+        },
+      ]),
     );
-    proc.on("message", (message) => {
-      if ((message as { type: string }).type === "fault") {
-        clearTimeout(timeout);
+    const accepted = value(
+      await p.send(
+        "RECOVERY_SENTINEL_原始表达不能进入岗位缓存或项目报告甲乙丙丁",
+      ),
+    );
+    const task = {
+      kind: "ideation",
+      projectId: p.actor.projectId,
+      ownerId: p.actor.userId,
+      runId: accepted.turnId,
+    };
+    const proc = spawn(
+      process.execPath,
+      [fileURLToPath(new URL("./ideation-child.ts", import.meta.url))],
+      {
+        env: {
+          ...process.env,
+          RUWEN_CHILD_DB: inject("databaseUrl"),
+          RUWEN_CHILD_QUEUE: p.worker.queue,
+          RUWEN_CHILD_TASK: JSON.stringify(task),
+          RUWEN_IDEATION_FAULT: boundary,
+        },
+        stdio: ["ignore", "pipe", "pipe", "ipc"],
+      },
+    );
+    let exited = false;
+    let stderr = "";
+    proc.stderr?.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    const closed = new Promise<void>((resolve) =>
+      proc.on("exit", () => {
+        exited = true;
         resolve();
-      }
+      }),
+    );
+    cleanup.push(async () => {
+      if (!exited) proc.kill("SIGKILL");
+      await closed;
     });
-    proc.on("exit", () => {
-      clearTimeout(timeout);
-      reject(new Error(`Child exited early: ${stderr}`));
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error(`Child did not reach checkpoint: ${stderr}`)),
+        15000,
+      );
+      proc.on("message", (message) => {
+        if ((message as { type: string }).type === "fault") {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+      proc.on("exit", () => {
+        clearTimeout(timeout);
+        reject(new Error(`Child exited early: ${stderr}`));
+      });
     });
-  });
-  proc.kill("SIGKILL");
-  await closed;
-  // OS exit and PostgreSQL releasing its dead backend session are separate boundaries.
-  const deadline = Date.now() + 5000;
-  while (true) {
-    const session = await p.db.checkout();
-    const { client: c } = session;
-    try {
-      const acquired = (
-        await c.query<{ locked: boolean }>(
-          "SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked",
-          [`ruwen:project:${p.actor.projectId}`],
-        )
-      ).rows[0]?.locked;
-      if (acquired) {
-        await c.query("SELECT pg_advisory_unlock(hashtextextended($1,0))", [
-          `ruwen:project:${p.actor.projectId}`,
-        ]);
-        break;
+    proc.kill("SIGKILL");
+    await closed;
+    // OS exit and PostgreSQL releasing its dead backend session are separate boundaries.
+    const deadline = Date.now() + 5000;
+    while (true) {
+      const session = await p.db.checkout();
+      const { client: c } = session;
+      try {
+        const acquired = (
+          await c.query<{ locked: boolean }>(
+            "SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked",
+            [`ruwen:project:${p.actor.projectId}`],
+          )
+        ).rows[0]?.locked;
+        if (acquired) {
+          await c.query("SELECT pg_advisory_unlock(hashtextextended($1,0))", [
+            `ruwen:project:${p.actor.projectId}`,
+          ]);
+          break;
+        }
+      } finally {
+        session.release();
       }
-    } finally {
-      session.release();
+      if (Date.now() > deadline)
+        throw new Error("Dead worker lock was not released");
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    if (Date.now() > deadline)
-      throw new Error("Dead worker lock was not released");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  await p.worker.handle(task as never);
-  const saved = value(
-    await p.service.getIdeationTask(p.actor, { taskId: accepted.turnId }),
-  );
-  expect(saved.status).toBe(
-    boundary === "role_response" ? "INTERRUPTED" : "SUCCEEDED",
-  );
-  expect(saved.usage.costUsd === null).toBe(boundary === "role_response");
-  expect(
-    (
-      await p.db.pool.query("SELECT 1 FROM role_runs WHERE run_id=$1", [
-        accepted.turnId,
-      ])
-    ).rowCount,
-  ).toBe(1);
-  expect(
-    value(await p.service.listPreviews(p.actor, { sessionId: p.session.id }))
-      .items,
-  ).toHaveLength(boundary === "role_response" ? 0 : 1);
-  expect(requests).toBe(0);
-  const held = (
-    await p.db.pool.query(
-      "SELECT status,remaining::text FROM credit_reservations WHERE run_id=$1",
-      [accepted.turnId],
-    )
-  ).rows[0];
-  expect(held?.status).toBe(
-    boundary === "role_response" ? "review" : "released",
-  );
-  expect(held?.remaining === "0").toBe(boundary === "role_completed");
-  expect(
-    (
+    await p.worker.handle(task as never);
+    const saved = value(
+      await p.service.getIdeationTask(p.actor, { taskId: accepted.turnId }),
+    );
+    expect(saved.status).toBe(
+      boundary === "role_response" ? "INTERRUPTED" : "SUCCEEDED",
+    );
+    expect(saved.usage.costUsd === null).toBe(boundary === "role_response");
+    expect(
+      (
+        await p.db.pool.query("SELECT 1 FROM role_runs WHERE run_id=$1", [
+          accepted.turnId,
+        ])
+      ).rowCount,
+    ).toBe(1);
+    expect(
+      value(await p.service.listPreviews(p.actor, { sessionId: p.session.id }))
+        .items,
+    ).toHaveLength(boundary === "role_response" ? 0 : 1);
+    expect(requests).toBe(0);
+    const held = (
       await p.db.pool.query(
-        "SELECT 1 FROM credit_ledger l JOIN role_runs r ON r.id::text=l.ref_id WHERE r.run_id=$1 AND l.reason='role_usage'",
+        "SELECT status,remaining::text FROM credit_reservations WHERE run_id=$1",
         [accepted.turnId],
       )
-    ).rowCount,
-  ).toBe(boundary === "role_completed" ? 1 : 0);
-}, 30000);
+    ).rows[0];
+    expect(held?.status).toBe(
+      boundary === "role_response" ? "review" : "released",
+    );
+    expect(held?.remaining === "0").toBe(boundary === "role_completed");
+    expect(
+      (
+        await p.db.pool.query(
+          "SELECT 1 FROM credit_ledger l JOIN role_runs r ON r.id::text=l.ref_id WHERE r.run_id=$1 AND l.reason='role_usage'",
+          [accepted.turnId],
+        )
+      ).rowCount,
+    ).toBe(boundary === "role_completed" ? 1 : 0);
+  },
+  30000,
+);

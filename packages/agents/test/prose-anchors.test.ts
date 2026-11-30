@@ -107,34 +107,37 @@ it("lists each bad anchor and a literal prose suggestion, then drops unrelated r
   for (const issue of issues) expect(prose).toContain(issue.closest);
   expect(runtime.faux.state.callCount).toBe(2);
 });
-it.each([
-  2, 7,
-])("fails when fewer than three valid reactions or less than half of %i submitted reactions survive", async (total) => {
-  const reactions =
-    total === 2
-      ? valid.slice(0, 2)
-      : [
-          ...valid,
-          ...Array.from({ length: 4 }, () =>
-            reaction("星际舰队已经飞出银河系"),
-          ),
-        ];
-  const runtime = createFauxRuntime([reading(reactions), reading(reactions)]);
-  const failure = await runRole("qinggan-duzhe", { prose }, ctx(runtime)).catch(
-    (e) => e,
-  );
-  expect(failure).toBeInstanceOf(RoleOutputError);
-  expect(failure.message).toContain("Insufficient valid reader reactions");
-  expect(failure.partial.failures).toEqual([
-    { role: "qinggan-duzhe", attempt: 1, error: expect.any(String) },
-    {
-      role: "qinggan-duzhe",
-      attempt: 2,
-      error: expect.stringContaining("Insufficient valid reader reactions"),
-    },
-  ]);
-  expect(runtime.faux.state.callCount).toBe(2);
-});
+it.each([2, 7])(
+  "fails when fewer than three valid reactions or less than half of %i submitted reactions survive",
+  async (total) => {
+    const reactions =
+      total === 2
+        ? valid.slice(0, 2)
+        : [
+            ...valid,
+            ...Array.from({ length: 4 }, () =>
+              reaction("星际舰队已经飞出银河系"),
+            ),
+          ];
+    const runtime = createFauxRuntime([reading(reactions), reading(reactions)]);
+    const failure = await runRole(
+      "qinggan-duzhe",
+      { prose },
+      ctx(runtime),
+    ).catch((e) => e);
+    expect(failure).toBeInstanceOf(RoleOutputError);
+    expect(failure.message).toContain("Insufficient valid reader reactions");
+    expect(failure.partial.failures).toEqual([
+      { role: "qinggan-duzhe", attempt: 1, error: expect.any(String) },
+      {
+        role: "qinggan-duzhe",
+        attempt: 2,
+        error: expect.stringContaining("Insufficient valid reader reactions"),
+      },
+    ]);
+    expect(runtime.faux.state.callCount).toBe(2);
+  },
+);
 it("accepts exactly half when three valid reactions survive", async () => {
   const bad = [
     ...valid,

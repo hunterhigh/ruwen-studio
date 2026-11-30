@@ -152,146 +152,147 @@ function collectStrings(value: unknown, result: string[]): void {
     for (const child of Object.values(value)) collectStrings(child, result);
 }
 
-it.each(
-  ROLE_IDS,
-)("%s manifest describes the actual faux request and excludes withheld sentinels", async (role) => {
-  const requests: TranscriptContext[] = [];
-  const capture: typeof defaultFauxResponse = (request) => {
-    requests.push(structuredClone(request));
-    if (role === "wenxue-bianji" && requests.length === 1)
-      return fauxAssistantMessage(
-        fauxToolCall("load_diagnostic", { name: "explanation" }),
-        { stopReason: "toolUse" },
-      );
-    return defaultFauxResponse(request);
-  };
-  const input = roleInput(role);
-  // Runtime guards reject forbidden fields at admission; the whitelist handles the remaining fields.
-  const denied = Object.fromEntries(
-    Object.entries(withheldFixtures)
-      .filter(
-        ([category, key]) =>
-          !Object.hasOwn(input, key) &&
-          !(
-            role === "chuangyi-xietiaoyuan" &&
-            category === "translated_delegation"
-          ),
-      )
-      .map(([category, key]) => [key, sentinel(category)]),
-  );
-  const stored: InputManifest[] = [];
-  const runtime = createFauxRuntime(Array.from({ length: 8 }, () => capture));
-  const result = await runRole(
-    role,
-    { ...denied, ...input },
-    {
-      fs: project.fs,
-      projectKey: "test-project",
-      runtime,
-      ...(role === "xiaoshuo-zuozhe"
-        ? { authorPacketManifest: compiled.manifest }
-        : {}),
-      ...(role === "chuangyi-xietiaoyuan"
-        ? {
-            loadCoordinatorInput: async () => ({
-              ...input,
-              raw_user_text: "从已授权会话重新载入的表达。",
-            }),
-          }
-        : {}),
-      onInputManifest: async (manifest) => {
-        stored.push(structuredClone(manifest));
+it.each(ROLE_IDS)(
+  "%s manifest describes the actual faux request and excludes withheld sentinels",
+  async (role) => {
+    const requests: TranscriptContext[] = [];
+    const capture: typeof defaultFauxResponse = (request) => {
+      requests.push(structuredClone(request));
+      if (role === "wenxue-bianji" && requests.length === 1)
+        return fauxAssistantMessage(
+          fauxToolCall("load_diagnostic", { name: "explanation" }),
+          { stopReason: "toolUse" },
+        );
+      return defaultFauxResponse(request);
+    };
+    const input = roleInput(role);
+    // Runtime guards reject forbidden fields at admission; the whitelist handles the remaining fields.
+    const denied = Object.fromEntries(
+      Object.entries(withheldFixtures)
+        .filter(
+          ([category, key]) =>
+            !Object.hasOwn(input, key) &&
+            !(
+              role === "chuangyi-xietiaoyuan" &&
+              category === "translated_delegation"
+            ),
+        )
+        .map(([category, key]) => [key, sentinel(category)]),
+    );
+    const stored: InputManifest[] = [];
+    const runtime = createFauxRuntime(Array.from({ length: 8 }, () => capture));
+    const result = await runRole(
+      role,
+      { ...denied, ...input },
+      {
+        fs: project.fs,
+        projectKey: "test-project",
+        runtime,
+        ...(role === "xiaoshuo-zuozhe"
+          ? { authorPacketManifest: compiled.manifest }
+          : {}),
+        ...(role === "chuangyi-xietiaoyuan"
+          ? {
+              loadCoordinatorInput: async () => ({
+                ...input,
+                raw_user_text: "从已授权会话重新载入的表达。",
+              }),
+            }
+          : {}),
+        onInputManifest: async (manifest) => {
+          stored.push(structuredClone(manifest));
+        },
       },
-    },
-  );
-  const manifest = result.inputManifest;
-  if (!manifest) throw new Error("Missing recorded manifest");
-  expect(stored.at(-1)).toEqual(manifest);
-  expect(requests.length).toBeGreaterThan(0);
-  expect(manifest.withheld.length).toBeGreaterThan(0);
-  expect(JSON.stringify(manifest)).not.toContain(deploymentCanary());
-  expect(JSON.stringify(manifest)).not.toContain("ruwen-faux");
-  expect(Object.keys(manifest.rules).sort()).toEqual([
-    "chars",
-    "upstreamFileCount",
-  ]);
-  const wire = requests.flatMap((request) =>
-    request.messages
-      .filter(
-        ({ role: messageRole }) =>
-          messageRole === "user" || messageRole === "toolResult",
-      )
-      .map(({ content }) => textOf(content)),
-  );
-  for (const { category, ruleRef } of manifest.withheld) {
-    expect(ruleRef).not.toBe("");
-    expect(JSON.stringify(requests)).not.toContain(sentinel(category));
-  }
-  const material: string[] = [];
-  for (const message of wire) {
-    const serialized = unescapeTaggedMaterial(message);
-    if (role === "xiaoshuo-zuozhe") {
-      expect(message).toBe(compiled.message);
-      for (const { path } of compiled.manifest.seen) {
-        if (!path) throw new Error("Missing compiled packet source");
-        const text = (await project.fs.readText(path))
-          .replace(/\r\n?/g, "\n")
-          .trim();
-        expect(message).toContain(text);
-        material.push(text);
-      }
-    } else {
-      const decoded = decodeUserMessage(message);
-      if (decoded) collectStrings(decoded, material);
-      else if (serialized.startsWith("{"))
-        collectStrings(JSON.parse(serialized), material);
+    );
+    const manifest = result.inputManifest;
+    if (!manifest) throw new Error("Missing recorded manifest");
+    expect(stored.at(-1)).toEqual(manifest);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(manifest.withheld.length).toBeGreaterThan(0);
+    expect(JSON.stringify(manifest)).not.toContain(deploymentCanary());
+    expect(JSON.stringify(manifest)).not.toContain("ruwen-faux");
+    expect(Object.keys(manifest.rules).sort()).toEqual([
+      "chars",
+      "upstreamFileCount",
+    ]);
+    const wire = requests.flatMap((request) =>
+      request.messages
+        .filter(
+          ({ role: messageRole }) =>
+            messageRole === "user" || messageRole === "toolResult",
+        )
+        .map(({ content }) => textOf(content)),
+    );
+    for (const { category, ruleRef } of manifest.withheld) {
+      expect(ruleRef).not.toBe("");
+      expect(JSON.stringify(requests)).not.toContain(sentinel(category));
     }
-  }
-  for (const item of manifest.seen) {
-    if (item.sha256)
+    const material: string[] = [];
+    for (const message of wire) {
+      const serialized = unescapeTaggedMaterial(message);
+      if (role === "xiaoshuo-zuozhe") {
+        expect(message).toBe(compiled.message);
+        for (const { path } of compiled.manifest.seen) {
+          if (!path) throw new Error("Missing compiled packet source");
+          const text = (await project.fs.readText(path))
+            .replace(/\r\n?/g, "\n")
+            .trim();
+          expect(message).toContain(text);
+          material.push(text);
+        }
+      } else {
+        const decoded = decodeUserMessage(message);
+        if (decoded) collectStrings(decoded, material);
+        else if (serialized.startsWith("{"))
+          collectStrings(JSON.parse(serialized), material);
+      }
+    }
+    for (const item of manifest.seen) {
+      if (item.sha256)
+        expect(
+          material.some(
+            (text) =>
+              sha256(text) === item.sha256 &&
+              Array.from(text).length === item.chars,
+          ),
+          `request match for ${item.label}`,
+        ).toBe(true);
+    }
+    if (role === "wenxue-bianji")
+      expect(manifest.seen).toContainEqual(
+        expect.objectContaining({
+          kind: "diagnostic",
+          includedBecause: "tool_call",
+        }),
+      );
+    if (role === "jiyi-weihuyuan") {
+      expect(manifest.seen).toContainEqual(
+        expect.objectContaining({
+          label: resourceTitle,
+          resourceId: situationId,
+          includedBecause: "tool_call",
+        }),
+      );
       expect(
-        material.some(
-          (text) =>
-            sha256(text) === item.sha256 &&
-            Array.from(text).length === item.chars,
+        stored[0]?.seen.filter(
+          ({ includedBecause }) => includedBecause === "tool_call",
         ),
-        `request match for ${item.label}`,
-      ).toBe(true);
-  }
-  if (role === "wenxue-bianji")
-    expect(manifest.seen).toContainEqual(
-      expect.objectContaining({
-        kind: "diagnostic",
-        includedBecause: "tool_call",
-      }),
-    );
-  if (role === "jiyi-weihuyuan") {
-    expect(manifest.seen).toContainEqual(
-      expect.objectContaining({
-        label: resourceTitle,
-        resourceId: situationId,
-        includedBecause: "tool_call",
-      }),
-    );
-    expect(
-      stored[0]?.seen.filter(
-        ({ includedBecause }) => includedBecause === "tool_call",
-      ),
-    ).toHaveLength(0);
-  }
-  if (role === "qinggan-duzhe")
-    expect(manifest.seen).toContainEqual(
-      expect.objectContaining({
-        kind: "chapter_tail",
-        chars: 600,
-        truncated: true,
-      }),
-    );
-  if (role === "chuangyi-xietiaoyuan") {
-    expect(wire[0]).toContain("从已授权会话重新载入的表达。");
-    expect(manifest.seen[0]?.chars).toBe(
-      Array.from("从已授权会话重新载入的表达。").length,
-    );
-  }
-  expect(manifest).toMatchSnapshot();
-});
+      ).toHaveLength(0);
+    }
+    if (role === "qinggan-duzhe")
+      expect(manifest.seen).toContainEqual(
+        expect.objectContaining({
+          kind: "chapter_tail",
+          chars: 600,
+          truncated: true,
+        }),
+      );
+    if (role === "chuangyi-xietiaoyuan") {
+      expect(wire[0]).toContain("从已授权会话重新载入的表达。");
+      expect(manifest.seen[0]?.chars).toBe(
+        Array.from("从已授权会话重新载入的表达。").length,
+      );
+    }
+    expect(manifest).toMatchSnapshot();
+  },
+);

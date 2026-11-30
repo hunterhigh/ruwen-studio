@@ -1,6 +1,7 @@
 做了什么
+
 - 输入按实际文本请求 UTF-8 字节上界加协议余量计量；输出保持岗位 maxTokens，新增零 provider 调用的 --plan。
-测试结果
+  测试结果
 - lint/typecheck、406 条受影响包测试及最终 11 条专项通过；最终全量/浏览器/容器结果见 PR CI。
 - 当前 config/models.json，命令 pnpm p3:smoke --plan --max-usd 5 的实际输出：
 ```text
@@ -20,6 +21,7 @@ Demo can finish: NO; first blocked step: 11; total USD<=5.0399431007
 Scope: fixed demo transcript, including its tool turns; live outputs/corrections change later requests and are rechecked before dispatch.
 ```
 未完成与风险
+
 - 仅对固定演示响应轨迹预测，额外纠正/真实输出会改变后续输入；实跑逐次重算。未配置 key、未调用真实模型。
-需要人类决定的事
+  需要人类决定的事
 - 无；本项合并后停下待命，不再开新功能。

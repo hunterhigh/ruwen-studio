@@ -32,103 +32,108 @@ const source = async (p: string) =>
   );
 it.each(
   ROLE_IDS.filter((id) => !["xiaoshuo-zuozhe", "qinggan-duzhe"].includes(id)),
-)("%s admits every reference file discovered independently from upstream", async (id) => {
-  const root = skillRoot(id),
-    directory = path.join(defaultUpstreamRoot, root, "references");
-  const actual = (await readdir(directory, { recursive: true })).filter(
-    (name) =>
-      !name
-        .replaceAll("\\", "/")
-        .split("/")
-        .some((part) => ["roles", "diagnostics"].includes(part)),
-  );
-  const { stat } = await import("node:fs/promises");
-  for (const name of actual)
-    if ((await stat(path.join(directory, name))).isFile())
-      expect(
-        ROLES[id].promptFiles.some(
-          (file) =>
-            file.path === `${root}/references/${name.replaceAll("\\", "/")}`,
-        ),
-      ).toBe(true);
-});
-it.each(
-  ROLE_IDS,
-)("%s contains every admitted file as an untouched, ordered complete substring", async (id) => {
-  const spec = ROLES[id],
-    prompt = (await assemblePrompt(spec)).content;
-  let previous = -1;
-  for (const file of spec.promptFiles) {
-    if (file.section) continue;
-    const raw = await source(file.path);
-    const position = prompt.indexOf(raw);
-    expect(position, file.path).toBeGreaterThan(previous);
-    previous = position;
-  }
-  expect(
-    prompt.includes(
-      `${spec.output.kind === "text" ? "只输出候选正文，不输出说明。" : `最终结果必须调用 ${spec.output.toolName} 提交；不得仅用普通消息代替。`}\n`,
-    ),
-  ).toBe(true);
-  expect(prompt.endsWith(`\n${securityNote(id)}`)).toBe(true);
-  expect(prompt.indexOf(PLATFORM_NOTE)).toBeGreaterThan(previous);
-  if (!["xiaoshuo-zuozhe", "qinggan-duzhe"].includes(id)) {
-    expect(prompt.startsWith(await source(`${skillRoot(id)}/SKILL.md`))).toBe(
-      true,
+)(
+  "%s admits every reference file discovered independently from upstream",
+  async (id) => {
+    const root = skillRoot(id),
+      directory = path.join(defaultUpstreamRoot, root, "references");
+    const actual = (await readdir(directory, { recursive: true })).filter(
+      (name) =>
+        !name
+          .replaceAll("\\", "/")
+          .split("/")
+          .some((part) => ["roles", "diagnostics"].includes(part)),
     );
-    expect(spec.promptFiles.at(-1)?.path.endsWith(`/roles/${id}.md`)).toBe(
-      true,
-    );
-  }
-});
-it.each(
-  ROLE_IDS,
-)("%s does not load another role file or the diagnostic pack", async (id) => {
-  const prompt = (await assemblePrompt(ROLES[id])).content;
-  for (const other of ROLE_IDS)
-    if (other !== id)
-      expect(prompt).not.toContain(
-        await source(`${skillRoot(other)}/references/roles/${other}.md`),
+    const { stat } = await import("node:fs/promises");
+    for (const name of actual)
+      if ((await stat(path.join(directory, name))).isFile())
+        expect(
+          ROLES[id].promptFiles.some(
+            (file) =>
+              file.path === `${root}/references/${name.replaceAll("\\", "/")}`,
+          ),
+        ).toBe(true);
+  },
+);
+it.each(ROLE_IDS)(
+  "%s contains every admitted file as an untouched, ordered complete substring",
+  async (id) => {
+    const spec = ROLES[id],
+      prompt = (await assemblePrompt(spec)).content;
+    let previous = -1;
+    for (const file of spec.promptFiles) {
+      if (file.section) continue;
+      const raw = await source(file.path);
+      const position = prompt.indexOf(raw);
+      expect(position, file.path).toBeGreaterThan(previous);
+      previous = position;
+    }
+    expect(
+      prompt.includes(
+        `${spec.output.kind === "text" ? "只输出候选正文，不输出说明。" : `最终结果必须调用 ${spec.output.toolName} 提交；不得仅用普通消息代替。`}\n`,
+      ),
+    ).toBe(true);
+    expect(prompt.endsWith(`\n${securityNote(id)}`)).toBe(true);
+    expect(prompt.indexOf(PLATFORM_NOTE)).toBeGreaterThan(previous);
+    if (!["xiaoshuo-zuozhe", "qinggan-duzhe"].includes(id)) {
+      expect(prompt.startsWith(await source(`${skillRoot(id)}/SKILL.md`))).toBe(
+        true,
       );
-  expect(
-    ROLES[id].promptFiles.some((file) => file.path.includes("/diagnostics/")),
-  ).toBe(false);
-});
-it.each([
-  "xiaoshuo-zuozhe",
-  "qinggan-duzhe",
-] as RoleId[])("%s excludes SKILL, references and shared contract source from system and input", async (id) => {
-  const prompt = (await assemblePrompt(ROLES[id])).content;
-  const { message: input } = ROLES[id].buildUserMessage({
-    packet: "当前作者资料包",
-    prose: "当前正文",
-    chapter: "001",
-    previous_tail: "尾部",
-    brief: { secret: "委托" },
-    outline: "大纲",
-    reading: { secret: "后续意见" },
-  });
-  for (const skill of ["ruwen-gushi-gousi", "ruwen-zhangjie-xiezuo"])
-    expect(prompt + input).not.toContain(
-      await source(`${PLUGIN}/skills/${skill}/SKILL.md`),
-    );
-  for (const name of [
-    "information-contract",
-    "creative-communication-contract",
-  ])
-    expect(prompt + input).not.toContain(
-      await source(`${PLUGIN}/shared/${name}.md`),
-    );
-  for (const other of ROLE_IDS.filter(
-    (role) => !["xiaoshuo-zuozhe", "qinggan-duzhe"].includes(role),
-  ))
-    for (const file of ROLES[other].promptFiles.filter(
-      (file) =>
-        file.path.includes("/references/") && !file.path.includes("/roles/"),
+      expect(spec.promptFiles.at(-1)?.path.endsWith(`/roles/${id}.md`)).toBe(
+        true,
+      );
+    }
+  },
+);
+it.each(ROLE_IDS)(
+  "%s does not load another role file or the diagnostic pack",
+  async (id) => {
+    const prompt = (await assemblePrompt(ROLES[id])).content;
+    for (const other of ROLE_IDS)
+      if (other !== id)
+        expect(prompt).not.toContain(
+          await source(`${skillRoot(other)}/references/roles/${other}.md`),
+        );
+    expect(
+      ROLES[id].promptFiles.some((file) => file.path.includes("/diagnostics/")),
+    ).toBe(false);
+  },
+);
+it.each(["xiaoshuo-zuozhe", "qinggan-duzhe"] as RoleId[])(
+  "%s excludes SKILL, references and shared contract source from system and input",
+  async (id) => {
+    const prompt = (await assemblePrompt(ROLES[id])).content;
+    const { message: input } = ROLES[id].buildUserMessage({
+      packet: "当前作者资料包",
+      prose: "当前正文",
+      chapter: "001",
+      previous_tail: "尾部",
+      brief: { secret: "委托" },
+      outline: "大纲",
+      reading: { secret: "后续意见" },
+    });
+    for (const skill of ["ruwen-gushi-gousi", "ruwen-zhangjie-xiezuo"])
+      expect(prompt + input).not.toContain(
+        await source(`${PLUGIN}/skills/${skill}/SKILL.md`),
+      );
+    for (const name of [
+      "information-contract",
+      "creative-communication-contract",
+    ])
+      expect(prompt + input).not.toContain(
+        await source(`${PLUGIN}/shared/${name}.md`),
+      );
+    for (const other of ROLE_IDS.filter(
+      (role) => !["xiaoshuo-zuozhe", "qinggan-duzhe"].includes(role),
     ))
-      expect(prompt + input).not.toContain(await source(file.path));
-  expect(input).not.toMatch(/委托|大纲|后续意见/);
-});
+      for (const file of ROLES[other].promptFiles.filter(
+        (file) =>
+          file.path.includes("/references/") && !file.path.includes("/roles/"),
+      ))
+        expect(prompt + input).not.toContain(await source(file.path));
+    expect(input).not.toMatch(/委托|大纲|后续意见/);
+  },
+);
 it("author core occurs once in the system and once in its compiled packet by explicit human decision", async () => {
   const core = packet.loadAuthorCore();
   const system = (await assemblePrompt(ROLES["xiaoshuo-zuozhe"])).content;
@@ -193,24 +198,29 @@ const visibility: [RoleId, string[], string[]][] = [
     ],
   ],
 ];
-it.each(
-  visibility,
-)("writing SKILL visibility for %s is enforced by input construction", (id, allowed, denied) => {
-  const fields = Object.fromEntries(
-    [...allowed, ...denied].map((field) => [field, `SENTINEL_${field}`]),
-  );
-  const { message } = ROLES[id].buildUserMessage(fields);
-  for (const field of allowed) expect(message).toContain(`SENTINEL_${field}`);
-  for (const field of denied)
-    expect(message).not.toContain(`SENTINEL_${field}`);
-});
-it.each(
-  ROLE_IDS.filter((id) => id !== "chuangyi-xietiaoyuan"),
-)("concept SKILL double-input rule rejects raw dialogue in %s", (id) => {
-  expect(() =>
-    ROLES[id].buildUserMessage({ raw_user_text: "原话", brief: { fixed: [] } }),
-  ).toThrow("Raw user");
-});
+it.each(visibility)(
+  "writing SKILL visibility for %s is enforced by input construction",
+  (id, allowed, denied) => {
+    const fields = Object.fromEntries(
+      [...allowed, ...denied].map((field) => [field, `SENTINEL_${field}`]),
+    );
+    const { message } = ROLES[id].buildUserMessage(fields);
+    for (const field of allowed) expect(message).toContain(`SENTINEL_${field}`);
+    for (const field of denied)
+      expect(message).not.toContain(`SENTINEL_${field}`);
+  },
+);
+it.each(ROLE_IDS.filter((id) => id !== "chuangyi-xietiaoyuan"))(
+  "concept SKILL double-input rule rejects raw dialogue in %s",
+  (id) => {
+    expect(() =>
+      ROLES[id].buildUserMessage({
+        raw_user_text: "原话",
+        brief: { fixed: [] },
+      }),
+    ).toThrow("Raw user");
+  },
+);
 it("pi cacheRetention is explicitly enabled and unchanged system prefix survives a correction", async () => {
   const project = await temporaryProject();
   try {

@@ -82,10 +82,10 @@ pnpm db:restore /secure-backup/ruwen.dump
 
 PR 总是跑 `fast`。`changes` 用实际测试的 PR 合并提交与第一父提交对比。只改 `docs/**`、根目录 Markdown、Dependabot 配置，或只调整 CI 触发、并发和作业调度且保持测试定义一致时，`full` 和 `containers` 在作业级跳过。代码、依赖、其他配置或测试作业定义改变时运行全套。路径判断失败时也运行全套，并保留判断错误。GitHub 将作业级 `Skipped` 视为可通过的必需检查结果。 [GitHub 作业条件说明](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions)
 
-| 每次 PR 更新 | 修改前 | 修改后 |
-| --- | ---: | ---: |
-| 普通代码 PR | 约 62 runner 分钟 | 约 32 runner 分钟 |
-| 纯文档 PR | 约 57 runner 分钟 | 约 3 runner 分钟 |
+| 每次 PR 更新 |            修改前 |            修改后 |
+| ------------ | ----------------: | ----------------: |
+| 普通代码 PR  | 约 62 runner 分钟 | 约 32 runner 分钟 |
+| 纯文档 PR    | 约 57 runner 分钟 |  约 3 runner 分钟 |
 
 估算把作业实际时长按分钟向上取整后相加，旧流程包含 push 与 PR 两套作业，新流程计入约 1 分钟的路径判断。样本为块 F 和 I-a 首轮成功的双工作流。分钟数随缓存、队列外的准备时间和浏览器测试时长变化。每次合并触发的 `main` 全套 CI 和手动重跑另计。 [块 F 样本](https://github.com/hunterhigh/ruwen-studio/actions/runs/44507573653) · [I-a 样本](https://github.com/hunterhigh/ruwen-studio/actions/runs/44667808826)
 

@@ -34,7 +34,8 @@ describe("deterministic local edits", () => {
   ])("rejects %s", (error, value) =>
     expect(() =>
       applyEditorialEdits(source, [{ ...edit, ...value }], policy),
-    ).toThrow(error));
+    ).toThrow(error),
+  );
   it("enforces configurable lower ratio, single replacement cap and overlapping ranges", () => {
     expect(() =>
       applyEditorialEdits(source, [edit], {

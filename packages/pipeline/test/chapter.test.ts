@@ -251,27 +251,31 @@ describe("chapter pipeline", { timeout: 20000 }, () => {
       ),
     ).rejects.toThrow("not awaiting");
   });
-  it.each([
-    "RESTAGE",
-    "RETURN_CONSTRUCTION",
-  ])("editor %s returns unchanged prose", async (decision) => {
-    const p = await setup((id) =>
-      id === "wenxue-bianji"
-        ? {
-            decision,
-            edits: [],
-            problems: [],
-            return_reason: "需要重新处理场景压力。",
-          }
-        : undefined,
-    );
-    const run = await startChapter(p.fs, { chapter: 1 }, p.ctx);
-    expect(run.status).toBe("RETURNED");
-    expect(run.returnedTo).toBe(decision === "RESTAGE" ? "author" : "ideation");
-    expect(await p.fs.readText(required(run.paths.original))).toBe(FAUX_PROSE);
-    expect(run.roles["qingjie-heyanyuan"]).toBeUndefined();
-    expect(await p.fs.exists(run.target)).toBe(false);
-  });
+  it.each(["RESTAGE", "RETURN_CONSTRUCTION"])(
+    "editor %s returns unchanged prose",
+    async (decision) => {
+      const p = await setup((id) =>
+        id === "wenxue-bianji"
+          ? {
+              decision,
+              edits: [],
+              problems: [],
+              return_reason: "需要重新处理场景压力。",
+            }
+          : undefined,
+      );
+      const run = await startChapter(p.fs, { chapter: 1 }, p.ctx);
+      expect(run.status).toBe("RETURNED");
+      expect(run.returnedTo).toBe(
+        decision === "RESTAGE" ? "author" : "ideation",
+      );
+      expect(await p.fs.readText(required(run.paths.original))).toBe(
+        FAUX_PROSE,
+      );
+      expect(run.roles["qingjie-heyanyuan"]).toBeUndefined();
+      expect(await p.fs.exists(run.target)).toBe(false);
+    },
+  );
   it("records fact and literary edits separately and preserves original before invoking editor", async () => {
     let originalAtEditor = "";
     const p = await setup((id) =>
@@ -311,43 +315,45 @@ describe("chapter pipeline", { timeout: 20000 }, () => {
       JSON.parse(await p.fs.readText(`${root}/literary-changes.json`)),
     ).toHaveLength(1);
   });
-  it.each([
-    "qingjie-heyanyuan",
-    "xianshi-heyanyuan",
-  ] as const)("inv-no-patch-sentences: %s failure returns to compiler", async (failed) => {
-    const p = await setup((id) =>
-      id === failed
-        ? {
-            pass: false,
-            issues:
-              failed === "qingjie-heyanyuan"
-                ? [
-                    {
-                      promise: "粮车先离开",
-                      problem: "missing",
-                      evidence: "未发生",
-                    },
-                  ]
-                : [
-                    {
-                      category: "institution",
-                      rule_ref: "xiaoyan-yingsheding",
-                      evidence: "不符合换马规定",
-                    },
-                  ],
-          }
-        : undefined,
-    );
-    const run = await startChapter(
-      p.fs,
-      { chapter: 1, lockedEvents: ["粮车先离开"] },
-      p.ctx,
-    );
-    expect(run.status, run.error).toBe("RETURNED");
-    expect(run.returnedTo).toBe("zhangjie-qingjing-bianyiyuan");
-    expect(await p.fs.readText(required(run.paths.candidate))).toBe(FAUX_PROSE);
-    expect(await p.fs.exists(run.target)).toBe(false);
-  });
+  it.each(["qingjie-heyanyuan", "xianshi-heyanyuan"] as const)(
+    "inv-no-patch-sentences: %s failure returns to compiler",
+    async (failed) => {
+      const p = await setup((id) =>
+        id === failed
+          ? {
+              pass: false,
+              issues:
+                failed === "qingjie-heyanyuan"
+                  ? [
+                      {
+                        promise: "粮车先离开",
+                        problem: "missing",
+                        evidence: "未发生",
+                      },
+                    ]
+                  : [
+                      {
+                        category: "institution",
+                        rule_ref: "xiaoyan-yingsheding",
+                        evidence: "不符合换马规定",
+                      },
+                    ],
+            }
+          : undefined,
+      );
+      const run = await startChapter(
+        p.fs,
+        { chapter: 1, lockedEvents: ["粮车先离开"] },
+        p.ctx,
+      );
+      expect(run.status, run.error).toBe("RETURNED");
+      expect(run.returnedTo).toBe("zhangjie-qingjing-bianyiyuan");
+      expect(await p.fs.readText(required(run.paths.candidate))).toBe(
+        FAUX_PROSE,
+      );
+      expect(await p.fs.exists(run.target)).toBe(false);
+    },
+  );
   it("rejects unready chapter and stale source without invoking any role", async () => {
     const p = await setup();
     await p.fs.write(PROJECTION, "陈旧情境");
@@ -355,26 +361,25 @@ describe("chapter pipeline", { timeout: 20000 }, () => {
     expect(run.status).toBe("FAILED_PRECONDITION");
     expect(run.roles).toEqual({});
   });
-  it.each([
-    "candidate",
-    "packet",
-    "projection",
-  ] as const)("rejects stale %s at candidate approval and leaves approval pending", async (changed) => {
-    const p = await setup();
-    const run = await startChapter(p.fs, { chapter: 1 }, p.ctx);
-    const path =
-      changed === "candidate"
-        ? required(run.paths.candidate)
-        : changed === "packet"
-          ? required(run.paths.source_packet)
-          : PROJECTION;
-    await p.fs.write(path, "changed");
-    await expect(approve(p, run)).rejects.toThrow();
-    expect((await loadRun(p.fs, run.id)).status).toBe(
-      "AWAITING_CANDIDATE_APPROVAL",
-    );
-    expect(await p.fs.exists(run.target)).toBe(false);
-  });
+  it.each(["candidate", "packet", "projection"] as const)(
+    "rejects stale %s at candidate approval and leaves approval pending",
+    async (changed) => {
+      const p = await setup();
+      const run = await startChapter(p.fs, { chapter: 1 }, p.ctx);
+      const path =
+        changed === "candidate"
+          ? required(run.paths.candidate)
+          : changed === "packet"
+            ? required(run.paths.source_packet)
+            : PROJECTION;
+      await p.fs.write(path, "changed");
+      await expect(approve(p, run)).rejects.toThrow();
+      expect((await loadRun(p.fs, run.id)).status).toBe(
+        "AWAITING_CANDIDATE_APPROVAL",
+      );
+      expect(await p.fs.exists(run.target)).toBe(false);
+    },
+  );
   it("refuses duplicate candidate approval and changes to a reviewed memory preview", async () => {
     const p = await setup();
     let run = await startChapter(p.fs, { chapter: 1 }, p.ctx);

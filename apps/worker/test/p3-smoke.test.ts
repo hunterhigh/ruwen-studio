@@ -711,13 +711,17 @@ function withFailedVerifier(failed: "qingjie-heyanyuan" | "xianshi-heyanyuan") {
       );
       if (!tool || tool.type !== "toolCall")
         throw new Error("Missing verdict tool");
+      const lockedEvents = data?.locked_events;
+      const firstLockedEvent = Array.isArray(lockedEvents)
+        ? lockedEvents[0]
+        : undefined;
       tool.arguments = {
         pass: false,
         issues:
           failed === "qingjie-heyanyuan"
             ? [
                 {
-                  promise: String((data?.locked_events as string[])[0]),
+                  promise: String(firstLockedEvent),
                   problem: "order",
                   evidence: "测试核验意见原文：顺序需复核。",
                 },

@@ -102,7 +102,7 @@
 
 - 文件为 `ruwen-local-archive-2026-11-30.zip`，84,688,245 字节，共 292 项。
 - SHA-256 为 `d91077ca64814f9527144d5b6245283a57a51c72dd1287c362d8a2b000d77dd2`。
-- 草稿标签为 `archive/local-2026-11-30`，附件入口见[归档草稿](https://github.com/hunterhigh/ruwen-studio/releases/tag/untagged-1a5db5cc4bfa5459224f)。
+- 草稿标签为 `archive/local-2026-11-30`，附件入口见[归档草稿](https://github.com/hunterhigh/ruwen-studio/releases/tag/untagged-269dd4089d9c62e8f6b2)。
 - 归档含 P3 真实运行输出、构思简报及验证证据。根据凭据模式筛查排除了两个文件，原始资料仍在本机。
 
 ## 规划文档引用核对

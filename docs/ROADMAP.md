@@ -30,8 +30,9 @@
 ### 3.1 P3 真实模型验证（进行中，只能由人类执行）
 
 - 模型已选定 DeepSeek（ADR-015）：strong `deepseek-v4-pro/high`，standard 与核验员 `deepseek-flash/high`，情感读者 `deepseek-flash/off`。
-- 人类已在本机跑过：smoke-01（失败，留证）、smoke-02（暴露读者锚点问题，已修）、garden-01（现实核验误拒，已改核验员路由）。之后的修复均已合并。
-- 下一步：按 `docs/p3-smoke.md` 用新目录跑 `garden-02`（`--profile deepseek --max-usd 1.2`）。
+- 人类已在本机跑过 smoke-01（失败，留证）、smoke-02（暴露读者锚点问题，已修）、garden-01（现实核验误拒，已改核验员路由）和 `garden-02`。前三次运行后的修复均已合并。`garden-02` 使用 DeepSeek profile 走完从构思到资料变更预览，停在 `AWAITING_MEMORY_APPROVAL`，费用 $0.23994416。四次真实运行累计 $0.518598516，详见 [P3 本机运行证据](reports/p3-local-evidence.md)。
+- 下一步由人类阅读本机归档包里的 `garden-02` 候选稿和资料变更预览，再按 [PLAN P3](PLAN.md#p3-真实模型端到端验证公开上线前闸门) 完成 2 次正式运行。之后由 Codex 依据人类提供的输出目录编写 `docs/reports/phase-3.md`。
+- `garden-02` 候选稿共 1,896 字，其中汉字 1,582 字，短于构思中约三千字的要求。留待 P3 报告分析，提示词维持现状。
 - 验收要求（PLAN P3）：3 次运行到等待批准，首轮批准后生成资料变更预览；`docs/reports/phase-3.md` 写逐岗位用量、费用、失败原文与完整候选稿；人类读稿与成本表后决定模型与定价。
 - 本机真实运行证据的归档位置：见第 7 节。
 

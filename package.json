@@ -45,6 +45,6 @@
     "vitest": "4.1.12"
   },
   "dependencies": {
-    "@sentry/node": "11.19.0"
+    "@sentry/node": "11.20.0"
   }
 }
